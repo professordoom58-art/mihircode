@@ -36,8 +36,11 @@ import {
   type Session,
 } from '../shared/types';
 
-import { Terminal as HeadlessTerminal } from '@xterm/headless';
-import * as nodePty from 'node-pty';
+import HeadlessModule from '@xterm/headless';
+import nodePtyModule from 'node-pty';
+
+const HeadlessTerminal = (HeadlessModule as typeof import('@xterm/headless')).Terminal;
+const nodePty = nodePtyModule as typeof import('node-pty');
 
 const IDLE_MS = 2500;
 const FLUSH_MS = 80;
@@ -138,8 +141,9 @@ export class SessionManager {
         .filter((message) => message.role === 'user')
         .map((message) => message.content)
         .filter(isMeaningfulPrompt);
-      if (prompts.length === 0) continue;
-      this.store.updateSession(session.id, { title: generateSessionTitle(prompts) });
+      this.store.updateSession(session.id, {
+        title: prompts.length > 0 ? generateSessionTitle(prompts) : session.agentId,
+      });
     }
   }
 
@@ -1198,6 +1202,15 @@ Attached file${missing.length > 1 ? 's' : ''}: ${missing
       text: extractReply(this.renderedLines(record), prompt, record.turnBaseline),
       elapsedMs: record.turnStartedAt ? Math.max(0, Date.now() - record.turnStartedAt) : 0,
     };
+  }
+
+  /** Cleaned partial answer for live Telegram edits; null until real output exists. */
+  previewReply(sessionId: string, promptText?: string): string | null {
+    const record = this.live.get(sessionId);
+    if (!record) return null;
+    const prompt = (promptText ?? record.promptEcho ?? '').trim();
+    const text = extractReply(this.renderedLines(record), prompt, record.turnBaseline);
+    return text === '(Done — check terminal)' ? null : text;
   }
 
   private setStatus(sessionId: string, status: Session['status']): void {

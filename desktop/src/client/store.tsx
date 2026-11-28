@@ -535,7 +535,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       const session = sessionsRef.current.find((item) => item.id === id);
       if (session && session.title === 'New session') {
-        const title = text.replace(/\s+/g, ' ').slice(0, 64) || 'New session';
+        const fallback = session.agentId === 'powershell' ? 'shell' : session.agentId;
+        const title = text.replace(/\s+/g, ' ').slice(0, 64) || fallback;
         void api
           .patchSession(id, { title })
           .then((updated) => {

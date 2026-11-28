@@ -307,7 +307,7 @@ export default function TitleBar() {
   const workName =
     workspaces.find((item) => item.id === (activeSession?.workspaceId ?? draft.workspaceId))?.name ??
     'Workspace';
-  const title = activeSession?.title ?? 'New session';
+  const title = activeSession?.title ?? (activeSession?.agentId === 'powershell' ? 'shell' : activeSession?.agentId ?? 'Shell');
   const workspacePath =
     activeSession?.workspacePath ?? workspaces.find((item) => item.id === draft.workspaceId)?.path;
 

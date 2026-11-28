@@ -569,7 +569,9 @@ app.post(
       return;
     }
     const agentId = typeof body.agentId === 'string' ? body.agentId : 'opencode';
-    if (!getAgent(agentId, store.getSettings().agentCommands, store.getSettings().customAgents)) {
+    const settings = store.getSettings();
+    const agent = getAgent(agentId, settings.agentCommands, settings.customAgents);
+    if (!agent) {
       fail(res, 400, `unknown agent "${agentId}"`);
       return;
     }
@@ -577,7 +579,8 @@ app.post(
     const session = store.createSession({
       workspaceId,
       agentId,
-      title: typeof body.title === 'string' && body.title.trim() ? body.title.trim() : 'New session',
+      title:
+        typeof body.title === 'string' && body.title.trim() ? body.title.trim() : agent.label,
       model: typeof body.model === 'string' ? body.model : 'default',
       mode: body.mode === 'chat' ? 'chat' : 'code',
       effort: body.effort === 'low' || body.effort === 'high' ? body.effort : 'medium',

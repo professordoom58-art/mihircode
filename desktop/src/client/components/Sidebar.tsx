@@ -397,6 +397,12 @@ export default function Sidebar() {
 
                     {list.map((session) => {
                       const active = session.id === activeId;
+                      const workspaceName =
+                        workspaces.find((workspace) => workspace.id === session.workspaceId)?.name ??
+                        'Workspace';
+                      const cliTitle =
+                        session.title.toLowerCase() === session.agentId.toLowerCase() ||
+                        session.title === 'New session';
                       return (
                         <div
                           key={session.id}
@@ -416,7 +422,7 @@ export default function Sidebar() {
                               {session.title}
                             </div>
                             <div className="mt-[1px] truncate text-[12px] leading-snug text-[var(--text-muted)]">
-                              {timeAgo(session.updatedAt)} · {session.agentId}
+                              {timeAgo(session.updatedAt)} · {cliTitle ? workspaceName : session.agentId}
                             </div>
                           </div>
 

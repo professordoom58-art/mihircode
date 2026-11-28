@@ -96,6 +96,9 @@ interface ActiveTurn {
   startedAt: number;
   waiting?: boolean;
   waitingPrompt?: string;
+  lastEditAt: number;
+  lastStream?: string;
+  streamTimer?: NodeJS.Timeout;
 }
 
 interface Binding {
@@ -109,6 +112,19 @@ interface Binding {
 interface BridgeHooks {
   emit(sessionId: string, event: ServerEvent): void;
   emitAll(event: ServerEvent): void;
+}
+
+function sessionBaseLabel(session: Session): string {
+  const agent = session.agentId === 'powershell' ? 'shell' : session.agentId;
+  const workspace = session.workspacePath ? path.basename(session.workspacePath) : 'Workspace';
+  return `${agent} · ${workspace}`;
+}
+
+function sessionDisplayLabel(session: Session, duplicate = 1): string {
+  const base = sessionBaseLabel(session);
+  const suffix = duplicate > 1 ? ` #${duplicate}` : '';
+  const active = session.status === 'running' || session.status === 'waiting';
+  return `${base}${suffix}${active ? ' (active)' : ''}`;
 }
 
 function lanAddress(): string {
@@ -327,6 +343,11 @@ export class RemoteBridge {
       return;
     }
 
+    if (event.t === 'chunk') {
+      this.queueStream(binding);
+      return;
+    }
+
     if (event.t === 'status') {
       if (event.status === 'waiting' && binding.activeTurn) {
         binding.activeTurn.waiting = true;
@@ -338,7 +359,7 @@ export class RemoteBridge {
       return;
     }
 
-    // chunk / assistant message / toast: intentionally silent.
+    // assistant message / toast: intentionally silent.
   }
 
   // -------------------------------------------------------------------------
@@ -493,7 +514,7 @@ export class RemoteBridge {
     }
 
     await ctx.reply(
-      `✅ Bound to “${session.title}”\n${session.workspacePath}\n\nSend a message to prompt the agent.`,
+      `✅ Bound to ${sessionDisplayLabel(session)}\n${session.workspacePath}\n\nSend a message to prompt the agent.`,
     );
 
     this.hooks.emit(sessionId, {
@@ -515,15 +536,19 @@ export class RemoteBridge {
     }
 
     const keyboard = new InlineKeyboard();
+    const counts = new Map<string, number>();
     const lines = sessions.map((session) => {
       const binding = this.bindings.get(session.id);
-      if (binding) keyboard.text(session.title.slice(0, 40), `bind:${binding.code}`).row();
-      const code = binding?.code ?? '—';
-      return `• ${session.title} — \`${code}\``;
+      const base = sessionBaseLabel(session);
+      const count = (counts.get(base) ?? 0) + 1;
+      counts.set(base, count);
+      const label = sessionDisplayLabel(session, count);
+      if (binding) keyboard.text(label.slice(0, 40), `bind:${binding.code}`).row();
+      return `• ${label}`;
     });
 
     await ctx.reply(
-      `Sessions with remote control:\n\n${lines.join('\n')}\n\nTap one, or send /start <code>.`,
+      `Sessions with remote control:\n\n${lines.join('\n')}\n\nTap a session to bind.`,
       { reply_markup: keyboard },
     );
   }
@@ -543,7 +568,7 @@ export class RemoteBridge {
     const git = await readGitInfo(session.workspacePath);
     await ctx.reply(
       [
-        `Session: ${session.title}`,
+        `Session: ${sessionDisplayLabel(session)}`,
         `Agent: ${session.agentId} · ${session.model}`,
         `Folder: ${session.workspacePath}`,
         `Status: ${session.status}`,
@@ -826,7 +851,7 @@ export class RemoteBridge {
         binding.chatId = chatId;
         binding.activeTurn = null;
       }
-      await ctx.reply(`✅ Bound to “${session.title}”.`);
+      await ctx.reply(`✅ Bound to ${sessionDisplayLabel(session)}.`);
       this.hooks.emit(target, { t: 'remote', sessionId: target, remote: await this.state(target) });
       return;
     }
@@ -892,7 +917,7 @@ export class RemoteBridge {
       return;
     }
 
-    binding.activeTurn = { promptText, startedAt: Date.now() };
+    binding.activeTurn = { promptText, startedAt: Date.now(), lastEditAt: Date.now() - 400 };
     try {
       const sent = await bot.api.sendMessage(chatId, '⏳ Working…', {
         link_preview_options: { is_disabled: true },
@@ -900,6 +925,48 @@ export class RemoteBridge {
       if (binding.activeTurn) binding.activeTurn.messageId = sent.message_id;
     } catch (error) {
       console.error('[remote] could not send the working placeholder', describeError(error));
+    }
+  }
+
+  /** Throttle live preview edits so Telegram never sees one edit per PTY byte. */
+  private queueStream(binding: Binding): void {
+    const turn = binding.activeTurn;
+    if (!turn || turn.waiting || !turn.messageId) return;
+    const delay = Math.max(0, 1200 - (Date.now() - turn.lastEditAt));
+    if (delay === 0) {
+      void this.editStream(binding);
+      return;
+    }
+    if (turn.streamTimer) return;
+    turn.streamTimer = setTimeout(() => {
+      turn.streamTimer = undefined;
+      void this.editStream(binding);
+    }, delay);
+  }
+
+  private async editStream(binding: Binding): Promise<void> {
+    const bot = this.bot;
+    const chatId = binding.chatId;
+    const turn = binding.activeTurn;
+    if (!bot || !chatId || !turn?.messageId || turn.waiting) return;
+    if (turn.streamTimer) clearTimeout(turn.streamTimer);
+    turn.streamTimer = undefined;
+
+    const text = this.runner.previewReply(binding.sessionId, turn.promptText);
+    if (!text || text === turn.lastStream) return;
+    turn.lastStream = text;
+    turn.lastEditAt = Date.now();
+
+    const preview = text.length > 3800 ? `${text.slice(0, 3790)}…` : text;
+    try {
+      await bot.api.editMessageText(chatId, turn.messageId, preview, {
+        link_preview_options: { is_disabled: true },
+      });
+    } catch (error) {
+      const message = describeError(error);
+      if (!/message is not modified|429/i.test(message)) {
+        console.error('[remote] could not stream edit', message);
+      }
     }
   }
 
@@ -938,11 +1005,15 @@ export class RemoteBridge {
     const turn = binding.activeTurn;
     if (!bot || !chatId || !turn) return;
 
+    if (turn.streamTimer) clearTimeout(turn.streamTimer);
     // Close the lock first: any late chunks must not reopen a message.
     binding.activeTurn = null;
 
     const reply = this.runner.finalReply(binding.sessionId, turn.promptText);
-    const body = `${reply.text}\n\n⏱ ${(reply.elapsedMs / 1000).toFixed(1)}s`;
+    const text =
+      reply.text === '(Done — check terminal)' && turn.lastStream ? turn.lastStream : reply.text;
+    const timing = reply.elapsedMs >= 5000 ? `\n⏱ ${(reply.elapsedMs / 1000).toFixed(1)}s` : '';
+    const body = `${text}${timing}`;
     const parts = splitMessage(body, 3800);
 
     try {

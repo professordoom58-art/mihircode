@@ -426,7 +426,7 @@ export class Store {
       )
       .run(
         id,
-        input.title ?? 'New session',
+        input.title ?? input.agentId,
         input.workspaceId,
         input.agentId,
         input.model ?? 'default',
