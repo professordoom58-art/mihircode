@@ -92,8 +92,8 @@ HFCODE_PORT=8787
 npm run dist
 ```
 
-This builds the renderer and bundled daemon, copies a matching portable Node runtime with
-the installed SQLite/PTY native modules, and writes:
+This builds the renderer and bundled daemon, prunes unused dependencies and locales, keeps only
+the Windows x64 SQLite/PTY native modules, and writes:
 
 - `release/mihircode-<version>-setup.exe` — NSIS installer
 - `release/win-unpacked/` — portable application folder

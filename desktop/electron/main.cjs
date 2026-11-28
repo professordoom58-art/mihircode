@@ -59,9 +59,7 @@ async function startDaemon() {
   }
 
   const packaged = app.isPackaged;
-  const command = packaged
-    ? path.join(process.resourcesPath, 'runtime', process.platform === 'win32' ? 'node.exe' : 'node')
-    : process.env.HFCODE_NODE || 'node';
+  const command = packaged ? process.execPath : process.env.HFCODE_NODE || 'node';
   const args = packaged ? [SERVER_ENTRY] : ['--import', 'tsx', 'src/server/index.ts'];
   const dataDir = path.join(app.getPath('userData'), 'data');
   fs.mkdirSync(dataDir, { recursive: true });
@@ -75,7 +73,12 @@ async function startDaemon() {
       HFCODE_DATA_DIR: packaged ? dataDir : process.env.HFCODE_DATA_DIR || path.join(ROOT, 'data'),
       HFCODE_ROOT_DIR: process.env.HFCODE_ROOT_DIR || app.getPath('documents'),
       ...(packaged
-        ? { HFCODE_PACKAGED: '1', TELEGRAM_BOT_TOKEN: '', ALLOWED_USER_ID: '' }
+        ? {
+            HFCODE_PACKAGED: '1',
+            ELECTRON_RUN_AS_NODE: '1',
+            TELEGRAM_BOT_TOKEN: '',
+            ALLOWED_USER_ID: '',
+          }
         : {}),
     },
     stdio: 'inherit',

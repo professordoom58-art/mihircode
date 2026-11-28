@@ -10,9 +10,7 @@
 
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import * as path from 'node:path';
 import treeKill from 'tree-kill';
-import { createRequire } from 'node:module';
 import type { Terminal as HeadlessTerminalType } from '@xterm/headless';
 import type { IPty } from 'node-pty';
 import type { Store } from './db';
@@ -38,11 +36,8 @@ import {
   type Session,
 } from '../shared/types';
 
-const require = createRequire(path.join(process.cwd(), 'server.cjs'));
-const { Terminal: HeadlessTerminal } = require('@xterm/headless') as {
-  Terminal: typeof import('@xterm/headless').Terminal;
-};
-const nodePty = require('node-pty') as typeof import('node-pty');
+import { Terminal as HeadlessTerminal } from '@xterm/headless';
+import * as nodePty from 'node-pty';
 
 const IDLE_MS = 2500;
 const FLUSH_MS = 80;

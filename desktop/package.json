@@ -14,8 +14,8 @@
     "start": "npm run build && electron .",
     "typecheck": "tsc --noEmit",
     "build:server": "esbuild src/server/index.ts --bundle --platform=node --format=cjs --target=node20 --outfile=dist-server/index.cjs --external:better-sqlite3 --external:node-pty",
-    "dist": "npm run build && npm run build:server && node scripts/prepare-runtime.mjs && electron-builder --win",
-    "pack": "npm run build && npm run build:server && node scripts/prepare-runtime.mjs && electron-builder --dir"
+    "dist": "npm run build && npm run build:server && electron-builder --win",
+    "pack": "npm run build && npm run build:server && electron-builder --dir"
   },
   "dependencies": {
     "@phosphor-icons/react": "^2.1.10",
@@ -83,6 +83,10 @@
       "package.json"
     ],
     "asar": false,
+    "electronLanguages": [
+      "en-US"
+    ],
+    "afterPack": "scripts/after-pack.cjs",
     "win": {
       "target": [
         {
@@ -114,12 +118,6 @@
       "icon": "build/icon.png",
       "category": "Development"
     },
-    "npmRebuild": false,
-    "extraResources": [
-      {
-        "from": "build/node.exe",
-        "to": "runtime/node.exe"
-      }
-    ]
+    "npmRebuild": false
   }
 }

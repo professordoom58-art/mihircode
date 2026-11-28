@@ -81,8 +81,8 @@ Outputs:
 - `desktop/release/mihircode-<version>-setup.exe` — NSIS installer
 - `desktop/release/win-unpacked/` — portable application folder
 
-The package includes a portable Node runtime, the bundled daemon, SQLite/PTY native modules,
-and the circular mihircode icon generated from `desktop/build/icon.png`.
+The package includes the Electron runtime, bundled daemon, only the Windows x64 SQLite/PTY
+native modules, one English locale, and the circular mihircode icon from `desktop/build/icon.png`.
 
 On first launch the app:
 
@@ -109,6 +109,6 @@ uses the session token shown in the app.
 
 ## Notes
 
-- Never commit `.env`, SQLite databases, logs, installer output, or the bundled Node runtime.
+- Never commit `.env`, SQLite databases, logs, or installer output.
 - CLI tools remain external dependencies; mihircode detects them but does not install them.
 - The legacy root Telegram bridge is stopped and separate from the desktop product.
