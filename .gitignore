@@ -1,0 +1,48 @@
+# secrets
+.env
+.env.local
+.env.*.local
+
+# dependencies
+node_modules/
+
+# build output
+dist/
+dist-server/
+release/
+desktop/dist/
+desktop/dist-server/
+desktop/release/
+desktop/build/node.exe
+desktop/build/*.exe
+*.tsbuildinfo
+
+# databases and runtime data
+*.db
+*.db-shm
+*.db-wal
+data/
+desktop/data/
+
+# logs and temporary files
+*.log
+logs/
+tmp-*
+desktop/tmp-*
+.telegram_uploads/
+workspaces/
+.shots/
+desktop/.shots/
+
+# downloaded source assets
+download*.jpg
+undefined - Imgur.jpg
+tmp-openllm-llms.txt
+
+# editors / OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+Thumbs.db
+Desktop.ini
+$RECYCLE.BIN/

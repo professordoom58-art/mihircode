@@ -1,0 +1,31 @@
+# secrets
+.env
+.env.local
+
+# dependencies
+node_modules/
+
+# build and package output
+dist/
+dist-server/
+release/
+build/node.exe
+build/*.exe
+*.tsbuildinfo
+
+# local runtime data
+data/
+*.db
+*.db-shm
+*.db-wal
+*.log
+.shots/
+tmp-*
+
+# editors / OS
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/*
+!.vscode/extensions.json
+.idea/

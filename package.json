@@ -1,0 +1,34 @@
+{
+  "name": "telegram-remote-coding-agent",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Local-first Telegram remote control shell for CLI coding agents on Windows (ConPTY + Forum Topics).",
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "dev": "tsx watch --clear-screen=false src/index.ts",
+    "start": "tsx src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx scripts/selftest.ts",
+    "doctor": "tsx scripts/doctor.ts",
+    "whoami": "tsx scripts/whoami.ts"
+  },
+  "dependencies": {
+    "dotenv": "^17.2.3",
+    "grammy": "^1.48.0",
+    "node-pty": "^1.1.0",
+    "strip-ansi": "^7.2.0",
+    "tree-kill": "^1.2.2"
+  },
+  "devDependencies": {
+    "@types/node": "^24.13.6",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3"
+  },
+  "allowScripts": {
+    "node-pty@1.1.0": true,
+    "esbuild@0.28.2": true
+  }
+}
