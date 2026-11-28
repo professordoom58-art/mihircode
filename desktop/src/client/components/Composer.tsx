@@ -46,6 +46,9 @@ export default function Composer() {
 
   const [value, setValue] = useState('');
   const [listening, setListening] = useState(false);
+  const [collapsed, setCollapsed] = useState(
+    () => window.localStorage.getItem('hfcode.composerCollapsed') === '1',
+  );
   const [liveModels, setLiveModels] = useState<string[]>([]);
   const [slashIndex, setSlashIndex] = useState(0);
   const [slashDismissed, setSlashDismissed] = useState(false);
@@ -66,6 +69,25 @@ export default function Composer() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    window.localStorage.setItem('hfcode.composerCollapsed', collapsed ? '1' : '0');
+  }, [collapsed]);
+
+  useEffect(() => {
+    const onShortcut = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'l') {
+        event.preventDefault();
+        setCollapsed((current) => !current);
+      }
+    };
+    window.addEventListener('keydown', onShortcut);
+    return () => window.removeEventListener('keydown', onShortcut);
+  }, []);
+
+  useEffect(() => {
+    if (!collapsed) window.requestAnimationFrame(() => textarea.current?.focus());
+  }, [collapsed]);
 
   useEffect(() => {
     const insert = (event: Event) => {
@@ -328,6 +350,28 @@ ${detail}` : detail));
 
   const footerButton =
     'flex items-center gap-1.5 rounded-md px-2 py-1 text-[13px] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-control-active)] hover:text-[var(--text-primary)]';
+
+  if (collapsed) {
+    return (
+      <div className="flex shrink-0">
+        <button
+          type="button"
+          onClick={() => setCollapsed(false)}
+          title="Expand composer (Ctrl+L)"
+          className="flex h-9 w-full items-center gap-2 rounded-[var(--radius-control)] border border-[color:var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-[12.5px] text-[var(--text-secondary)] transition-all duration-150 hover:bg-[var(--bg-control-hover)] hover:text-[var(--text-primary)]"
+        >
+          <AgentIcon agentId={currentAgent?.id ?? draft.agentId} size={15} />
+          <span className="truncate font-medium text-[var(--text-primary)]">
+            {currentAgent?.label ?? draft.agentId}
+            {workspace ? ` · ${workspace.name}` : ''}
+          </span>
+          {value.trim() ? <span className="truncate text-[var(--text-muted)]">{value.trim()}</span> : null}
+          <span className="ml-auto shrink-0 text-[11.5px] text-[var(--text-muted)]">Expand</span>
+          <AppIcon name="chevronUp" size={12} />
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="flex shrink-0 flex-col gap-2">
@@ -660,6 +704,16 @@ ${detail}` : detail));
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setCollapsed(true)}
+            title="Retract composer (Ctrl+L)"
+            aria-label="Retract composer"
+            className="flex h-8 w-8 items-center justify-center rounded-[10px] text-muted transition-colors hover:bg-subtile hover:text-ink"
+          >
+            <AppIcon name="chevronDown" size={13} />
+          </button>
+
           <Dropdown
             side="up"
             align="right"

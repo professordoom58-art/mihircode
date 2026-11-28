@@ -122,6 +122,7 @@ export interface Settings {
   /** Masked in API responses; the raw token never leaves the daemon. */
   telegramToken: string;
   telegramTokenSet?: boolean;
+  hasTelegramToken?: boolean;
   allowedUserId: string;
   rootDir: string;
   agentCommands: Record<string, string>;

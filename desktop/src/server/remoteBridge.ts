@@ -114,6 +114,17 @@ interface BridgeHooks {
   emitAll(event: ServerEvent): void;
 }
 
+function telegramRetryAfter(error: unknown): number | undefined {
+  const candidate = error as {
+    error_code?: number;
+    parameters?: { retry_after?: number };
+    error?: { error_code?: number; parameters?: { retry_after?: number } };
+  };
+  if (candidate?.error_code === 429) return candidate.parameters?.retry_after;
+  if (candidate?.error?.error_code === 429) return candidate.error.parameters?.retry_after;
+  return undefined;
+}
+
 function sessionBaseLabel(session: Session): string {
   const agent = session.agentId === 'powershell' ? 'shell' : session.agentId;
   const workspace = session.workspacePath ? path.basename(session.workspacePath) : 'Workspace';
@@ -381,7 +392,7 @@ export class RemoteBridge {
       } catch (error) {
         const err = error as { error_code?: number; parameters?: { retry_after?: number } };
         if (err.error_code !== 429) throw error;
-        const waitMs = Math.min(Math.max(err.parameters?.retry_after ?? 1, 1), 60) * 1000;
+        const waitMs = Math.min(Math.max(telegramRetryAfter(error) ?? 1, 1), 60) * 1000;
         await new Promise((resolve) => setTimeout(resolve, waitMs));
         return await prev(method, payload, signal);
       }
@@ -1014,21 +1025,37 @@ export class RemoteBridge {
       reply.text === '(Done — check terminal)' && turn.lastStream ? turn.lastStream : reply.text;
     const timing = reply.elapsedMs >= 5000 ? `\n⏱ ${(reply.elapsedMs / 1000).toFixed(1)}s` : '';
     const body = `${text}${timing}`;
-    const parts = splitMessage(body, 3800);
 
     try {
+      if (body.length > 3800) {
+        const preview = `${text.slice(0, 1200).trim()}
+
+📎 Full response attached (${text.length.toLocaleString()} chars)${timing}`;
+        if (turn.messageId) {
+          await bot.api.editMessageText(chatId, turn.messageId, preview, {
+            link_preview_options: { is_disabled: true },
+            reply_markup: { inline_keyboard: [] },
+          });
+        } else {
+          await bot.api.sendMessage(chatId, preview, {
+            link_preview_options: { is_disabled: true },
+          });
+        }
+        await bot.api.sendDocument(
+          chatId,
+          new InputFile(Buffer.from(body, 'utf8'), `mihircode-reply-${Date.now()}.txt`),
+          { caption: 'Full agent response' },
+        );
+        return;
+      }
+
       if (turn.messageId) {
-        await bot.api.editMessageText(chatId, turn.messageId, parts[0] ?? body, {
+        await bot.api.editMessageText(chatId, turn.messageId, body, {
           link_preview_options: { is_disabled: true },
           reply_markup: { inline_keyboard: [] },
         });
       } else {
-        await bot.api.sendMessage(chatId, parts[0] ?? body, {
-          link_preview_options: { is_disabled: true },
-        });
-      }
-      for (const part of parts.slice(1)) {
-        await bot.api.sendMessage(chatId, part, {
+        await bot.api.sendMessage(chatId, body, {
           link_preview_options: { is_disabled: true },
         });
       }

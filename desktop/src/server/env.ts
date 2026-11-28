@@ -14,5 +14,4 @@ import { fileURLToPath } from 'node:url';
 if (process.env.HFCODE_PACKAGED !== '1') {
   const here = typeof __dirname === 'string' ? __dirname : path.dirname(fileURLToPath(import.meta.url));
   dotenv.config({ path: path.resolve(here, '..', '..', '.env'), override: true });
-  dotenv.config({ override: true });
 }

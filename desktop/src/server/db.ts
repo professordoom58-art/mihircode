@@ -202,10 +202,14 @@ export class Store {
       }
     })();
 
+    const envToken = process.env.TELEGRAM_BOT_TOKEN?.trim() || '';
+    const envUser = process.env.ALLOWED_USER_ID?.trim() || '';
+
     return {
-      telegramToken: map.get('telegramToken') ?? process.env.TELEGRAM_BOT_TOKEN ?? '',
-      allowedUserId: map.get('allowedUserId') ?? process.env.ALLOWED_USER_ID ?? '',
-      rootDir: map.get('rootDir') ?? defaultRootDir(),
+      // Explicit non-empty environment values win over stale SQLite rows.
+      telegramToken: envToken || map.get('telegramToken') || '',
+      allowedUserId: envUser || map.get('allowedUserId') || '',
+      rootDir: process.env.HFCODE_ROOT_DIR?.trim() || map.get('rootDir') || defaultRootDir(),
       agentCommands,
       customAgents,
       customModels,

@@ -127,6 +127,7 @@ function maskSettings(settings: Settings): Settings {
     ...settings,
     telegramToken: mask(settings.telegramToken),
     telegramTokenSet: Boolean(settings.telegramToken),
+    hasTelegramToken: Boolean(settings.telegramToken),
     remoteToken: mask(settings.remoteToken),
   };
 }
@@ -601,7 +602,9 @@ function pickSessionPatch(body: Record<string, unknown>): Partial<Session> {
     patch.agentId = body.agentId;
     patch.contextTotal = contextWindowFor(body.agentId);
   }
-  if (typeof body.model === 'string') patch.model = body.model;
+  if (typeof body.model === 'string' && /^[a-zA-Z0-9._:/-]{1,120}$/.test(body.model)) {
+    patch.model = body.model;
+  }
   if (body.mode === 'chat' || body.mode === 'code') patch.mode = body.mode;
   if (body.effort === 'low' || body.effort === 'medium' || body.effort === 'high') {
     patch.effort = body.effort;
@@ -625,7 +628,12 @@ app.patch(
       return;
     }
     const previous = store.getSession(id);
-    const patch = pickSessionPatch((req.body ?? {}) as Record<string, unknown>);
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    if (typeof body.model === 'string' && !/^[a-zA-Z0-9._:/-]{1,120}$/.test(body.model)) {
+      fail(res, 400, 'invalid model identifier');
+      return;
+    }
+    const patch = pickSessionPatch(body);
     // A title edited by the user is authoritative: stop auto-titling forever.
     if (typeof patch.title === 'string') patch.titleLocked = true;
     const session = store.updateSession(id, patch);
@@ -1080,10 +1088,23 @@ app.put(
     if (typeof body.telegramToken === 'string') {
       const token = body.telegramToken.trim();
       // Blank or masked input means "keep the stored token".
-      if (token && !token.startsWith('••')) patch.telegramToken = token;
+      if (token && !token.startsWith('••')) {
+        if (!/^\d{5,15}:[A-Za-z0-9_-]{20,}$/.test(token)) {
+          fail(res, 400, 'invalid Telegram bot token format');
+          return;
+        }
+        patch.telegramToken = token;
+      }
     }
     if (body.clearTelegramToken === true) patch.telegramToken = '';
-    if (typeof body.allowedUserId === 'string') patch.allowedUserId = body.allowedUserId.trim();
+    if (typeof body.allowedUserId === 'string') {
+      const userId = body.allowedUserId.trim();
+      if (userId && (!/^\d+$/.test(userId) || Number(userId) <= 0)) {
+        fail(res, 400, 'allowedUserId must be a positive numeric Telegram user ID');
+        return;
+      }
+      patch.allowedUserId = userId;
+    }
     if (typeof body.rootDir === 'string') patch.rootDir = body.rootDir.trim();
     if (typeof body.autoCompact === 'boolean') patch.autoCompact = body.autoCompact;
     if (typeof body.backendModel === 'string' && body.backendModel.trim()) {
