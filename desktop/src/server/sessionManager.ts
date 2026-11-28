@@ -151,6 +151,8 @@ export class SessionManager {
   private autoTitle(sessionId: string): void {
     const session = this.store.getSession(sessionId);
     if (!session || session.titleLocked) return;
+    // Sessions named after their CLI tool stay that way; context is shown beside them.
+    if (session.title.toLowerCase() === session.agentId.toLowerCase()) return;
     const prompts = this.store
       .listMessages(sessionId)
       .filter((message) => message.role === 'user')
