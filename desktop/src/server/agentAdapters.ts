@@ -223,6 +223,11 @@ export function buildArgs(definition: AgentDefinition, model: string): string[] 
 }
 
 export function buildCommandLine(definition: AgentDefinition, args: string[]): string {
+  for (const value of [definition.command, ...args]) {
+    if (/[\r\n\x00%]/.test(value)) {
+      throw new Error('Refusing unsafe cmd.exe command line');
+    }
+  }
   const quote = (value: string): string =>
     value === '' ? '""' : /[\s"&|<>^()]/.test(value) ? `"${value.replace(/"/g, '\\"')}"` : value;
   return [definition.command, ...args].map(quote).join(' ');

@@ -395,8 +395,13 @@ export class SessionManager {
 
   private killProcess(record: Live): void {
     if (record.child) {
+      const pid = record.child.pid;
       try {
-        record.child.kill();
+        if (process.platform === 'win32' && pid) {
+          treeKill(pid, 'SIGKILL', () => undefined);
+        } else {
+          record.child.kill();
+        }
       } catch {
         /* already gone */
       }
@@ -832,7 +837,6 @@ Attached file${missing.length > 1 ? 's' : ''}: ${missing
   }
 
   private async beginManualTurn(record: Live, session: Session): Promise<void> {
-    record.before = await readNumstat(session.workspacePath);
     record.turnBaseline = this.renderedLines(record);
     record.rawBuffer = '';
     record.carry = '';
@@ -844,6 +848,7 @@ Attached file${missing.length > 1 ? 's' : ''}: ${missing
     record.turnStartedAt = Date.now();
     record.finalizing = false;
     this.setStatus(record.sessionId, 'running');
+    record.before = await readNumstat(session.workspacePath);
   }
 
   /** Raw history for a newly attached xterm.js (empty when nothing spawned yet). */
@@ -1028,16 +1033,21 @@ Attached file${missing.length > 1 ? 's' : ''}: ${missing
 
     const context = this.recap(session.id);
     const fullPrompt = context ? `${context}\n\n---\n\n${prompt}` : prompt;
-    const args = definition.headless ? definition.headless(fullPrompt) : [fullPrompt];
+    // cmd.exe treats %, CR/LF and NUL specially; keep prompts on one safe line.
+    const safePrompt = fullPrompt
+      .replace(/[\r\n\0]/g, ' ')
+      .replace(/%/g, ' percent ')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
+    const args = definition.headless ? definition.headless(safePrompt) : [safePrompt];
     const commandLine = buildCommandLine(definition, args);
 
     let child: ChildProcess;
     try {
-      // `shell: true` lets Node run .cmd shims (opencode ships as one) with the
-      // command line already quoted by buildCommandLine.
-      child = spawn(commandLine, {
+      // Use cmd.exe explicitly so .cmd shims work without Node's shell:true.
+      child = spawn(shellCommand(), ['/d', '/s', '/c', commandLine], {
         cwd: session.workspacePath,
-        shell: true,
+        shell: false,
         windowsHide: true,
         env: { ...process.env, ...definition.env },
       });

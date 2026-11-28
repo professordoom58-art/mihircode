@@ -99,6 +99,7 @@ interface ActiveTurn {
   lastEditAt: number;
   lastStream?: string;
   streamTimer?: NodeJS.Timeout;
+  backoffUntil?: number;
 }
 
 interface Binding {
@@ -399,6 +400,7 @@ export class RemoteBridge {
     });
 
     bot.use(async (ctx, next) => {
+      if (ctx.chat?.type !== 'private') return;
       const allowed = this.store.getSettings().allowedUserId.trim();
       const from = ctx.from?.id ? String(ctx.from.id) : '';
 
@@ -408,10 +410,8 @@ export class RemoteBridge {
         );
         return;
       }
-      if (from !== allowed) {
-        await ctx.reply('Not authorized.');
-        return;
-      }
+      // Unauthorized users are dropped silently.
+      if (from !== allowed) return;
       await next();
     });
 
@@ -943,7 +943,7 @@ export class RemoteBridge {
   private queueStream(binding: Binding): void {
     const turn = binding.activeTurn;
     if (!turn || turn.waiting || !turn.messageId) return;
-    const delay = Math.max(0, 1200 - (Date.now() - turn.lastEditAt));
+    const delay = Math.max(0, 1200 - (Date.now() - turn.lastEditAt), (turn.backoffUntil ?? 0) - Date.now());
     if (delay === 0) {
       void this.editStream(binding);
       return;
@@ -974,8 +974,13 @@ export class RemoteBridge {
         link_preview_options: { is_disabled: true },
       });
     } catch (error) {
+      const retryAfter = telegramRetryAfter(error);
+      if (retryAfter !== undefined) {
+        turn.backoffUntil = Date.now() + (retryAfter + 1) * 1000;
+        return;
+      }
       const message = describeError(error);
-      if (!/message is not modified|429/i.test(message)) {
+      if (!/message is not modified/i.test(message)) {
         console.error('[remote] could not stream edit', message);
       }
     }

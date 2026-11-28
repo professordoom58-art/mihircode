@@ -123,6 +123,7 @@ export interface Settings {
   telegramToken: string;
   telegramTokenSet?: boolean;
   hasTelegramToken?: boolean;
+  hasRemoteToken?: boolean;
   allowedUserId: string;
   rootDir: string;
   agentCommands: Record<string, string>;

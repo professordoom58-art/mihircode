@@ -128,6 +128,7 @@ function maskSettings(settings: Settings): Settings {
     telegramToken: mask(settings.telegramToken),
     telegramTokenSet: Boolean(settings.telegramToken),
     hasTelegramToken: Boolean(settings.telegramToken),
+    hasRemoteToken: Boolean(settings.remoteToken),
     remoteToken: mask(settings.remoteToken),
   };
 }
@@ -577,12 +578,18 @@ app.post(
       return;
     }
 
+    const requestedModel = typeof body.model === 'string' ? body.model : 'default';
+    if (!/^[a-zA-Z0-9._:/-]{1,120}$/.test(requestedModel)) {
+      fail(res, 400, 'invalid model identifier');
+      return;
+    }
+
     const session = store.createSession({
       workspaceId,
       agentId,
       title:
         typeof body.title === 'string' && body.title.trim() ? body.title.trim() : agent.label,
-      model: typeof body.model === 'string' ? body.model : 'default',
+      model: requestedModel,
       mode: body.mode === 'chat' ? 'chat' : 'code',
       effort: body.effort === 'low' || body.effort === 'high' ? body.effort : 'medium',
       permission:
@@ -1366,6 +1373,16 @@ const wss = new WebSocketServer({
     const origin = info.req.headers.origin;
     // Browsers always send Origin; native clients (wscat, node) often do not.
     if (origin && !CORS_ORIGINS(PORT).includes(origin)) {
+      try {
+        const url = new URL(info.req.url ?? '/', 'http://localhost');
+        const token = url.searchParams.get('token') ?? '';
+        if (token && token === store.getSettings().remoteToken) {
+          done(true);
+          return;
+        }
+      } catch {
+        /* fall through to reject */
+      }
       done(false, 403, 'origin not allowed');
       return;
     }

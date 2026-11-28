@@ -216,6 +216,9 @@ ipcMain.handle('shell:openPath', async (_event, target) => {
   if (typeof target !== 'string' || !target) return { ok: false, error: 'invalid path' };
   try {
     if (!fs.existsSync(target)) return { ok: false, error: 'path does not exist' };
+    if (!fs.statSync(target).isDirectory()) {
+      return { ok: false, error: 'only directories can be opened' };
+    }
     const error = await shell.openPath(target);
     return error ? { ok: false, error } : { ok: true };
   } catch (error) {
