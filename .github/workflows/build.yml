@@ -66,4 +66,9 @@ jobs:
               --title "mihircode latest build" \
               --notes "Automated Windows installer built from the latest main branch." \
               --prerelease
+          for name in $(gh release view latest --json assets --jq '.assets[].name'); do
+            if [ ! -f "release/$name" ]; then
+              gh release delete-asset latest "$name" -y
+            fi
+          done
           gh release upload latest release/*.exe release/*.blockmap release/*.yml --clobber
