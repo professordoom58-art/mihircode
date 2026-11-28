@@ -59,7 +59,7 @@ not required. If your install must compile, install
 ## Setup
 
 ```powershell
-cd "C:\Users\sutha\Documents\New folder\mihircode\desktop"
+cd <path-to-repo>\desktop
 npm install
 copy .env.example .env
 ```
@@ -69,7 +69,7 @@ Edit `.env` (all keys optional — the Settings dialog writes them too):
 ```dotenv
 TELEGRAM_BOT_TOKEN=123456789:AAH...
 ALLOWED_USER_ID=123456789
-HFCODE_ROOT_DIR=C:\Users\sutha\Documents
+HFCODE_ROOT_DIR=C:\Users\you\Documents
 HFCODE_PORT=8787
 ```
 
@@ -254,7 +254,7 @@ Registry: `src/config/slashCommands.ts` (shared shape for the popup and exact-ma
 
 1. Open a session, flip **Remote Control** in the right panel.
 2. The daemon mints a 6-char code and shows:
-   - `https://t.me/Hfcode_bot?start=<code>` — Telegram deep link
+   - `https://t.me/<your_bot>?start=<code>` — Telegram deep link
    - a QR code (scan with the phone camera)
    - `http://<lan-ip>:8787/m?token=<remoteToken>&session=<id>` — mobile web view
 3. On Telegram, only **`ALLOWED_USER_ID`** is accepted. `/start <code>` (or `/bind <code>`)

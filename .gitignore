@@ -46,3 +46,7 @@ tmp-openllm-llms.txt
 Thumbs.db
 Desktop.ini
 $RECYCLE.BIN/
+
+# internal working notes — keep local only
+PROJECT.md
+PROMPTS.md
