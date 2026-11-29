@@ -29,9 +29,8 @@ export interface UiState {
   sidebar: boolean;
   inspector: boolean;
   terminal: boolean;
-  stage: 'terminal' | 'files';
+  stage: 'terminal' | 'files' | 'preview';
   gitView: boolean;
-  preview: boolean;
   search: boolean;
   settings: boolean;
   plugins: boolean;
@@ -162,7 +161,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     terminal: false,
     stage: 'terminal',
     gitView: false,
-    preview: false,
     search: false,
     settings: false,
     plugins: false,
@@ -429,11 +427,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
     const socket = wsRef.current;
     if (!socket || socket.readyState !== WebSocket.OPEN) return;
-    const wanted = ui.preview ? activeId : null;
+    const wanted = ui.stage === 'preview' ? activeId : null;
     if (previewSubscription.current === wanted) return;
     socket.send(JSON.stringify({ t: 'preview:subscribe', sessionId: wanted }));
     previewSubscription.current = wanted;
-  }, [activeId, connected, ui.preview]);
+  }, [activeId, connected, ui.stage]);
 
   const sendInput = useCallback((data: string) => {
     const socket = wsRef.current;

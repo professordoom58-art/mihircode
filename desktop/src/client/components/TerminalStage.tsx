@@ -9,6 +9,7 @@ import { cn } from '../lib/format';
 import { AppIcon } from './ui/AppIcon';
 import { Dropdown, MenuItem, MenuLabel } from './ui';
 import FilesPane from './FilesPane';
+import PreviewPane from './PreviewPane';
 import { AgentIcon } from './AgentIcon';
 
 const TERM_THEME = {
@@ -385,6 +386,18 @@ export default function TerminalStage() {
         >
           Files
         </button>
+        <button
+          type="button"
+          onClick={() => setUi({ stage: 'preview' })}
+          className={cn(
+            'flex h-full items-center border-b-2 px-2.5 text-[13px] transition-colors focus:outline-none',
+            mode === 'preview'
+              ? 'mode-tab-active border-[#ECECEC] font-semibold text-[var(--text-primary)]'
+              : 'border-transparent font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]',
+          )}
+        >
+          Preview
+        </button>
         <span
           className="mb-[9px] ml-auto max-w-[55%] truncate text-[11.5px] font-medium text-[var(--text-muted)]"
           title={activeSession?.workspacePath}
@@ -496,6 +509,7 @@ export default function TerminalStage() {
       {mode === 'files' && activeSession && (
         <FilesPane rootPath={activeSession.workspacePath} />
       )}
+      {mode === 'preview' && <PreviewPane embedded />}
     </div>
   );
 }

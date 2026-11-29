@@ -527,12 +527,18 @@ export default function TitleBar() {
         <div className="titlebar-actions flex items-center gap-0.5 px-2">
           <button
             type="button"
-            title="Web preview"
+            title={ui.stage === 'preview' ? 'Back to terminal' : 'Web preview'}
             aria-label="Web preview"
-            onClick={() => setUi({ preview: !ui.preview })}
+            onClick={() =>
+              setUi({ stage: ui.stage === 'preview' ? 'terminal' : 'preview' })
+            }
             className="titlebar-action no-drag flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-control-hover)] hover:text-[var(--text-primary)] focus:outline-none data-[active=true]:bg-[var(--bg-control)] data-[active=true]:text-[var(--text-primary)]"
-            data-active={ui.preview}
-            style={ui.preview ? { background: 'var(--bg-control)', color: 'var(--text-primary)' } : undefined}
+            data-active={ui.stage === 'preview'}
+            style={
+              ui.stage === 'preview'
+                ? { background: 'var(--bg-control)', color: 'var(--text-primary)' }
+                : undefined
+            }
           >
             <Globe size={16} />
           </button>

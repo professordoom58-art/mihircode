@@ -29,12 +29,15 @@ function storageKey(sessionId: string): string {
 }
 
 /**
- * Docked live preview. Discovers dev servers the active agent started (and the
+ * Live preview. Discovers dev servers the active agent started (and the
  * workspace's own index.html), refreshes when the workspace is written to, and
  * can be framed as a desktop, tablet or phone viewport.
+ *
+ * `embedded` renders it as a stage tab (Terminal | Files | Preview); otherwise
+ * it docks beside the chat.
  */
-export default function PreviewPane() {
-  const { activeId, activeSession, ui, setUi, previewReload, toast } = useApp();
+export default function PreviewPane({ embedded = false }: { embedded?: boolean }) {
+  const { activeId, activeSession, setUi, previewReload, toast } = useApp();
   const [targets, setTargets] = useState<PreviewTarget[]>([]);
   const [current, setCurrent] = useState<string>('');
   const [device, setDevice] = useState<DeviceId>('fill');
@@ -85,19 +88,18 @@ export default function PreviewPane() {
   );
 
   useEffect(() => {
-    if (!ui.preview) return;
     void scan();
     const timer = setInterval(() => void scan(), RESCAN_MS);
     return () => clearInterval(timer);
-  }, [scan, ui.preview]);
+  }, [scan]);
 
   // Reload when the agent (or the user, in the file editor) writes the workspace.
   useEffect(() => {
-    if (!ui.preview || !autoReload) return;
+    if (!autoReload) return;
     if (previewReload.tick === lastTick.current) return;
     lastTick.current = previewReload.tick;
     setNonce((value) => value + 1);
-  }, [autoReload, previewReload.tick, ui.preview]);
+  }, [autoReload, previewReload.tick]);
 
   const openManual = (value: string) => {
     const clean = value.trim();
@@ -130,7 +132,12 @@ export default function PreviewPane() {
   return (
     <aside
       data-pane="preview"
-      className="flex w-[clamp(340px,33vw,560px)] shrink-0 flex-col overflow-hidden rounded-[var(--radius-panel)] border border-[color:var(--border-subtle)] bg-[var(--bg-surface)]"
+      className={cn(
+        'flex min-h-0 flex-col overflow-hidden',
+        embedded
+          ? 'flex-1 bg-[var(--bg-surface)]'
+          : 'w-[clamp(340px,33vw,560px)] shrink-0 rounded-[var(--radius-panel)] border border-[color:var(--border-subtle)] bg-[var(--bg-surface)]',
+      )}
     >
       {/* header */}
       <div className="flex h-12 shrink-0 items-center gap-2 border-b border-[color:var(--border-subtle)] px-3">
@@ -175,9 +182,11 @@ export default function PreviewPane() {
         >
           <AppIcon name="ExternalLink" size={15} />
         </IconButton>
-        <IconButton size="sm" title="Close preview" onClick={() => setUi({ preview: false })}>
-          <AppIcon name="X" size={15} />
-        </IconButton>
+        {!embedded && (
+          <IconButton size="sm" title="Close preview" onClick={() => setUi({ stage: 'terminal' })}>
+            <AppIcon name="X" size={15} />
+          </IconButton>
+        )}
       </div>
 
       {/* target + device controls */}
@@ -201,10 +210,15 @@ export default function PreviewPane() {
           </select>
           <IconButton
             size="sm"
-            title={scanning ? 'Scanning…' : 'Rescan for servers'}
+            title={scanning ? 'Scanning for servers…' : 'Scan for running dev servers'}
             onClick={() => void scan(true)}
           >
-            <AppIcon motion="loading2" size={15} active={scanning} />
+            <AppIcon
+              name="Search"
+              motion={scanning ? 'loading2' : undefined}
+              active={scanning}
+              size={15}
+            />
           </IconButton>
           <IconButton
             size="sm"
