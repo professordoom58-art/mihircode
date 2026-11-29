@@ -186,10 +186,9 @@ const CORS_ORIGINS = (port: number | string): string[] => [
   // The mobile page is served from the LAN address, so its own origin must be
   // allowed too or /ws upgrades from a phone would be rejected.
   `http://${lanAddress()}:${port}`,
-  // The packaged app loads dist/ from this daemon, so it never needs 'null'.
-  // A sandboxed iframe on any website sends `Origin: null`, and allowing that
-  // would let a random page drive the local agents over /ws.
-  'file://',
+  // No 'null' (a sandboxed iframe on any website sends it) and no 'file://'
+  // either: dev is localhost:5173 and the packaged window loads this daemon's
+  // own http://127.0.0.1:<port> origin.
 ];
 
 /** API-safe settings: auth tokens are masked, never sent to a renderer or phone. */
@@ -345,6 +344,13 @@ app.get(
 app.get(
   '/p/:id/*',
   asyncRoute(async (req, res) => {
+    // The daemon binds 0.0.0.0 for the LAN mobile page, so this route needs the
+    // same gate as /api: loopback or the remote token.
+    if (!isAuthorized(req)) {
+      fail(res, 401, 'unauthorized');
+      return;
+    }
+
     const session = store.getSession(req.params.id!);
     if (!session) {
       fail(res, 404, 'session not found');
@@ -352,6 +358,12 @@ app.get(
     }
 
     const root = realish(path.resolve(session.workspacePath));
+    const insideRoot = (target: string): boolean => {
+      const value = target.toLowerCase();
+      const prefix = root.toLowerCase();
+      return value === prefix || value.startsWith(prefix + path.sep);
+    };
+
     const requested = String((req.params as Record<string, string>)[0] ?? '');
     let relative = requested;
     try {
@@ -361,8 +373,7 @@ app.get(
     }
 
     let absolute = realish(path.resolve(root, relative || 'index.html'));
-    const inside = absolute.toLowerCase().startsWith(root.toLowerCase());
-    if (!inside) {
+    if (!insideRoot(absolute)) {
       fail(res, 403, 'path is outside the workspace');
       return;
     }
@@ -381,6 +392,10 @@ app.get(
       } else {
         // A build may reference `/assets/...` absolutely; retry inside the root.
         absolute = realish(path.join(root, relative.replace(/^[\/]+/, '')));
+        if (!insideRoot(absolute)) {
+          fail(res, 403, 'path is outside the workspace');
+          return;
+        }
       }
     }
 
@@ -1436,7 +1451,7 @@ app.get(
 app.get('/api/plugins', (_req, res) => {
   const settings = store.getSettings();
   const agents = listAgents(settings.agentCommands, settings.customAgents, settings.customModels);
-  const botOnline = Boolean(remote) && settings.telegramToken.trim().length > 0;
+  const botOnline = Boolean(remote?.online);
 
   res.json([
     {
@@ -1458,7 +1473,11 @@ app.get('/api/plugins', (_req, res) => {
       name: 'Telegram Bridge',
       kind: 'remote',
       status: botOnline ? 'connected' : 'reconnect',
-      detail: botOnline ? `@${settings.telegramToken.slice(0, 6)}… · user ${settings.allowedUserId || 'unset'}` : 'token not set',
+      detail: botOnline
+        ? `bot connected · user ${settings.allowedUserId || 'unset'}`
+        : settings.telegramToken.trim()
+          ? 'bridge offline · check the daemon log'
+          : 'token not set',
     },
     {
       id: 'mobile',

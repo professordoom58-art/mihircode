@@ -179,6 +179,11 @@ export class RemoteBridge {
     private readonly hooks: BridgeHooks,
   ) {}
 
+  /** True once grammY is actually polling, not merely when a key is stored. */
+  get online(): boolean {
+    return Boolean(this.bot);
+  }
+
   // -------------------------------------------------------------------------
   // Bot lifecycle
   // -------------------------------------------------------------------------

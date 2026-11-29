@@ -19,6 +19,9 @@ function gitFor(cwd: string): SimpleGit {
     binary: 'git',
     maxConcurrentProcesses: 2,
     trimmed: false,
+    // A locked index or a huge monorepo must never hang a turn: simple-git kills
+    // the child after 5 s without output and we fall back to an empty stat.
+    timeout: { block: 5_000 },
   });
 }
 

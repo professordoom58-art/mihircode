@@ -20,7 +20,7 @@ Telegram and a LAN mobile page.
 │  SessionManager ── node-pty (ConPTY) ── cmd.exe / agent                │
 │        │                                                               │
 │        ├── Store (better-sqlite3): workspaces, sessions, messages      │
-│        ├── gitTracker (simple-git): branch + numstat per turn          │
+│        ├── gitTracker (simple-git): branch + numstat, 5 s timeout      │
 │        ├── preview: dev-server discovery, /p static, live reload       │
 │        └── RemoteBridge (grammY): Telegram bot + LAN mobile page       │
 └────────────────────────────────────────────────────────────────────────┘
@@ -205,7 +205,9 @@ building, and it needs no configuration:
   live server plus the workspace entry point.
 - **Static serving** — `GET /p/<sessionId>/<path>` serves the workspace over the daemon
   (`index.html`, `public/`, `dist/`, `build/`, `www/`, `site/`, `src/` are checked in that order),
-  so a plain HTML project previews without a build step.
+  so a plain HTML project previews without a build step. The route is **token-gated** like
+  `/api` (loopback or `?token=<remoteToken>`) and every path is real-path-checked against the
+  workspace root, including the `/assets/...` fallback.
 - **Live reload** — one `WorkspaceWatcher` per workspace root follows writes (ignoring
   `node_modules`, `.git`, `.cache`, `.next`, `.turbo`, `dist`, `build`), debounces 350 ms, and
   broadcasts `preview:reload`. HTML served from `/p/` gets a tiny script that reloads on that
@@ -249,13 +251,15 @@ The context meter uses per-agent values instead of a blanket 1M (`src/shared/con
 
 ### Local auth
 
-- **Origins.** CORS answers `localhost:5173`, `127.0.0.1:PORT`, the LAN mobile origin and
-  `file://` — and deliberately **not** `null`. A sandboxed iframe on any website sends
+- **Origins.** CORS answers `localhost:5173`, `127.0.0.1:PORT` and the LAN mobile origin —
+  and deliberately **not** `null` or `file://`. A sandboxed iframe on any website sends
   `Origin: null`, and WebSocket upgrades carrying a foreign or `null` origin get `403`.
 - **The packaged app has a real origin.** In production the window loads the built renderer from
   `http://127.0.0.1:8787` (served by the daemon), so no `file://`/`null` trust is needed for it.
 - **Loopback is the renderer.** `127.0.0.1` requests skip the token check; anything else needs
-  `remoteToken` (query `?token=` or the `x-hfcode-token` header).
+  `remoteToken` (query `?token=` or the `x-hfcode-token` header). That gate covers `/api/*`,
+  `/p/*` (preview) and `/m` (mobile page), so a phone or LAN peer without the token gets
+  `401`/`403`.
 - **Secrets stay in the daemon.** `GET /api/settings`, `PUT /api/settings`, `/api/bootstrap` and
   the settings broadcast all pass through `maskSettings()` (`••••••••last4`).
 - **File API stays inside the roots.** `fsRoots()`/`authorizeFsPath()` compare real paths
@@ -410,6 +414,8 @@ JetBrains Mono 14px / 1.35 line-height on `#212121`.
 | Blank window | `npm run build`, or run `npm run dev` (needs Vite on 5173). In production the window needs the daemon on `127.0.0.1:8787` |
 | Preview tab finds nothing | Start the dev server from the agent (its `localhost:PORT` banner is scraped), press the search icon to rescan, or paste a URL with the link icon |
 | Preview page will not load | Sites that set `X-Frame-Options: DENY` or strict `frame-ancestors` must be opened with the external arrow instead |
+| Preview works on the PC but not from the phone | `/p/...` needs the session's `remoteToken`; use the `.html` link with `?token=…`, or open the `/m` page instead |
+| Git tiles stop updating on a huge repo | Every `simple-git` call has a 5 s block timeout; the UI falls back to an empty stat instead of hanging the turn |
 | Agent shows **not found** | It is not on `PATH`. `npm run server` logs the probe; try `where opencode` |
 | Agent exits right after a turn | Session is respawned on the next prompt with a short recap of the last messages |
 | `node-pty` / `better-sqlite3` load error | `npm rebuild node-pty better-sqlite3`; check no Electron-ABI build was copied in |

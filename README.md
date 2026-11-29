@@ -137,8 +137,9 @@ uses the session token shown in the app.
   agents over `/ws`. The packaged app loads its UI from the daemon over loopback HTTP.
 - Bot tokens and the remote token are masked (`••••••••last4`) in every settings response and
   broadcast; the raw values never reach the renderer or the phone.
-- The file API resolves real paths, so a symlink or NTFS junction inside a workspace cannot read
-  or write outside your workspace roots.
+- The file API and the preview route (`/p/<sessionId>/...`) resolve real paths, so a symlink or
+  NTFS junction inside a workspace cannot read or write outside your workspace roots. Preview
+  requests from another device also need the session's `remoteToken`.
 - Telegram accepts updates from `ALLOWED_USER_ID` only; everyone else is dropped silently.
 - Agents run with your Windows user privileges — mihircode is a shell, so treat prompts like a
   local terminal session.
