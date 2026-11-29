@@ -21,6 +21,12 @@ module.exports = async function afterPack(context) {
     }
   }
 
+  // Everything below is Windows-x64 specific: other targets keep their own
+  // prebuilds/locales so mac and linux builds are not broken by this step.
+  const archIsX64 = context.arch === 'x64' || context.arch === 1;
+  const isWindowsX64 = context.electronPlatformName === 'win32' && archIsX64;
+  if (!isWindowsX64) return;
+
   // One Windows x64 prebuild per native module; drop other platforms and symbols.
   const sqlite = path.join(modules, 'better-sqlite3');
   if (fs.existsSync(sqlite)) {

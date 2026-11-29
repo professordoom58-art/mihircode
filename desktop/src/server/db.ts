@@ -79,6 +79,8 @@ interface MessageRow {
 export class Store {
   readonly db: Database.Database;
   readonly dbPath = DB_PATH;
+  /** Hot copy of the settings row set; invalidated by saveSettings(). */
+  private cachedSettings: Settings | null = null;
 
   constructor() {
     fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -160,6 +162,7 @@ export class Store {
   // -------------------------------------------------------------------------
 
   getSettings(): Settings {
+    if (this.cachedSettings) return this.cachedSettings;
     const rows = this.db.prepare('SELECT key, value FROM settings').all() as Array<{
       key: string;
       value: string;
@@ -205,7 +208,7 @@ export class Store {
     const envToken = process.env.TELEGRAM_BOT_TOKEN?.trim() || '';
     const envUser = process.env.ALLOWED_USER_ID?.trim() || '';
 
-    return {
+    const settings: Settings = {
       // Explicit non-empty environment values win over stale SQLite rows.
       telegramToken: envToken || map.get('telegramToken') || '',
       allowedUserId: envUser || map.get('allowedUserId') || '',
@@ -221,6 +224,9 @@ export class Store {
       backendModel:
         map.get('backendModel') ?? 'openrouter/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free',
     };
+
+    this.cachedSettings = settings;
+    return settings;
   }
 
   saveSettings(patch: Partial<Settings>): Settings {
@@ -244,6 +250,7 @@ export class Store {
       if (next.backendModel) statement.run('backendModel', next.backendModel);
     });
     write();
+    this.cachedSettings = next;
     return next;
   }
 

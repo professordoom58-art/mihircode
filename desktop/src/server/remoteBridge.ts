@@ -185,6 +185,9 @@ export class RemoteBridge {
 
   async start(): Promise<void> {
     if (this.starting) return;
+    // Sessions flagged remote in SQLite survive a daemon restart; give every one
+    // of them a code again so links, the mobile view and Telegram keep working.
+    this.rehydrateBindings();
     const settings = this.store.getSettings();
     const token = settings.telegramToken.trim();
 
@@ -448,6 +451,29 @@ export class RemoteBridge {
       code = randomBytes(3).toString('hex');
     } while (this.codes.has(code));
     return code;
+  }
+
+  /**
+   * Re-create bindings for sessions that were bound before the last restart.
+   * Chat ids are not persisted (Telegram re-binds with /start <code>), but the
+   * code, the mobile link and the QR come back without user action.
+   */
+  private rehydrateBindings(): void {
+    let restored = 0;
+    for (const session of this.store.listSessions()) {
+      if (!session.remote || this.bindings.has(session.id)) continue;
+      const binding: Binding = {
+        sessionId: session.id,
+        code: this.newCode(),
+        activeTurn: null,
+      };
+      this.bindings.set(session.id, binding);
+      this.codes.set(binding.code, session.id);
+      restored += 1;
+    }
+    if (restored > 0) {
+      console.log(`[remote] restored ${restored} remote session binding(s) from disk`);
+    }
   }
 
   private async qrFor(link: string): Promise<string | undefined> {

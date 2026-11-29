@@ -413,20 +413,26 @@ app.get(
 /**
  * Resolve junctions/symlinks so a link inside a workspace cannot point the file
  * API at something outside it (e.g. a junction to C:\Users\<name>\.ssh).
- * Targets that do not exist yet fall back to their nearest existing parent.
+ *
+ * A path that does not exist yet (new file/dir) is resolved through its nearest
+ * existing ancestor and the remaining segments are appended, so the prefix
+ * check still compares real paths.
  */
 function realish(target: string): string {
-  try {
-    return fs.realpathSync.native(target);
-  } catch {
-    const parent = path.dirname(target);
-    if (parent === target) return target;
+  const missing: string[] = [];
+  let probe = target;
+  for (let depth = 0; depth < 64; depth += 1) {
     try {
-      return path.join(fs.realpathSync.native(parent), path.basename(target));
+      const real = fs.realpathSync.native(probe);
+      return missing.length > 0 ? path.join(real, ...missing.reverse()) : real;
     } catch {
-      return target;
+      const parent = path.dirname(probe);
+      if (parent === probe) break;
+      missing.push(path.basename(probe));
+      probe = parent;
     }
   }
+  return target;
 }
 
 function fsRoots(): string[] {
@@ -445,7 +451,7 @@ function authorizeFsPath(raw: string): string | null {
   const normalized = absolute.toLowerCase();
   for (const root of fsRoots()) {
     const prefix = root.toLowerCase();
-    if (normalized === prefix || normalized.startsWith(prefix + path.sep.toLowerCase())) {
+    if (normalized === prefix || normalized.startsWith(prefix + path.sep)) {
       return absolute;
     }
   }
