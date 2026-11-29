@@ -5,7 +5,8 @@ coding agents inside native terminals, keeps every workspace and session in loca
 and can bridge any session to Telegram or a phone-sized web view.
 
 Built with **Electron + React + node-pty + better-sqlite3**, packaged as a double-clickable
-Windows installer.
+Windows installer. Current stack: Electron 45, React 19, Vite 8, Tailwind 4, node-pty 1.1,
+better-sqlite3 13, xterm.js 6.
 
 Run **opencode**, **free-pi**, **Perch**, **Freebuff**, **Freecode**, **clixad**,
 **PowerShell**, or your own custom CLI from one app.
@@ -55,6 +56,7 @@ Click any shot for the full-size image.
 | Path | Purpose |
 | --- | --- |
 | `desktop/` | The mihircode desktop app (Electron, React renderer, Node daemon) |
+| `docs/screenshots/` | Theme screenshots used by this README (WebP) |
 | `.github/workflows/build.yml` | GitHub Actions Windows installer build |
 | `src/`, `scripts/` | Legacy Telegram-only bridge kept for reference; not used by the desktop app |
 
@@ -73,7 +75,8 @@ npm run dev
 ```
 
 This starts Vite on `http://localhost:5173` and launches Electron. The Electron main process
-starts the local daemon on `127.0.0.1:8787`.
+starts the local daemon on `127.0.0.1:8787`; the packaged build loads the same UI over that
+address instead of `file://`, so the app always has a real origin.
 
 Useful commands:
 
@@ -81,6 +84,7 @@ Useful commands:
 npm run typecheck    # TypeScript only
 npm run build        # typecheck + renderer bundle
 npm run server       # daemon only, via tsx
+npm run pack         # unpacked app in release/win-unpacked/ (no installer)
 npm run dist         # Windows NSIS installer in release/
 ```
 
@@ -121,6 +125,23 @@ GitHub Actions builds the same installer on pushes to `main` or `master`, or man
 Telegram is optional. Configure a bot token and allowed numeric user ID in **Settings**, then
 enable **Remote Control** on a session. The LAN mobile page is served from the same daemon and
 uses the session token shown in the app.
+
+---
+
+## Security posture
+
+- The daemon listens on `127.0.0.1:8787` (plus the LAN address for the optional `/m` mobile
+  page). Loopback means the desktop renderer; every other caller needs the session's
+  `remoteToken`.
+- `Origin: null` is refused, so a sandboxed iframe on a random website cannot drive your local
+  agents over `/ws`. The packaged app loads its UI from the daemon over loopback HTTP.
+- Bot tokens and the remote token are masked (`••••••••last4`) in every settings response and
+  broadcast; the raw values never reach the renderer or the phone.
+- The file API resolves real paths, so a symlink or NTFS junction inside a workspace cannot read
+  or write outside your workspace roots.
+- Telegram accepts updates from `ALLOWED_USER_ID` only; everyone else is dropped silently.
+- Agents run with your Windows user privileges — mihircode is a shell, so treat prompts like a
+  local terminal session.
 
 ---
 

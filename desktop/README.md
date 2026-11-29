@@ -6,13 +6,14 @@ custom CLI.
 
 Sessions run in real **xterm.js terminals** backed by node-pty/ConPTY, so TUIs, ANSI colours,
 prompts and keyboard input behave exactly as they do in a normal terminal. Around that core the
-app adds tabbed workspaces, a Files explorer/editor, prompt queues, auto-titles, local model and
-CLI registration, plugin/MCP/skill discovery, live git stats, and a per-session **Remote Control**
-bridge to Telegram and a LAN mobile page.
+app adds tabbed workspaces, a Files explorer/editor, a **Live Preview** tab that finds the dev
+server your agent just started, prompt queues, auto-titles, local model and CLI registration,
+plugin/MCP/skill discovery, live git stats, and a per-session **Remote Control** bridge to
+Telegram and a LAN mobile page.
 
 ```
 ┌───────────────────────── Electron (frameless) ─────────────────────────┐
-│  TitleBar · Sidebar (260) · Chat / Composer · Inspector (280)           │
+│  TitleBar · Sidebar (260) · Terminal|Files|Preview · Inspector (280)    │
 └───────────────▲─────────────────────────────────────────────────────────┘
                 │ REST 127.0.0.1:8787 + WebSocket /ws
 ┌───────────────┴───────────── Node daemon ──────────────────────────────┐
@@ -20,6 +21,7 @@ bridge to Telegram and a LAN mobile page.
 │        │                                                               │
 │        ├── Store (better-sqlite3): workspaces, sessions, messages      │
 │        ├── gitTracker (simple-git): branch + numstat per turn          │
+│        ├── preview: dev-server discovery, /p static, live reload       │
 │        └── RemoteBridge (grammY): Telegram bot + LAN mobile page       │
 └────────────────────────────────────────────────────────────────────────┘
 ```
@@ -31,6 +33,8 @@ bridge to Telegram and a LAN mobile page.
 - Native ConPTY terminals with replay, resize, clipboard and restart.
 - Multi-workspace, multi-session tabs with status, auto-titles and prompt queue.
 - Files explorer with create/rename/copy/delete/reveal and a text editor.
+- **Preview** stage tab beside Terminal and Files: dev-server discovery from the agent's own
+  output, static workspace serving, live reload on write, and phone/tablet/desktop viewports.
 - Custom CLI registration and local model IDs, shared with the composer.
 - Plugins, MCP servers and detected local `SKILL.md` packages.
 - Git branch, sync counts and per-turn numstat diffs.
@@ -98,6 +102,11 @@ the Windows x64 SQLite/PTY native modules, and writes:
 - `release/mihircode-<version>-setup.exe` — NSIS installer
 - `release/win-unpacked/` — portable application folder
 
+`scripts/after-pack.cjs` keeps only `better-sqlite3` and `node-pty` in `resources/app`, and its
+prebuild/conpty/locale pruning runs only for `win32` + x64, so mac and linux targets keep their
+own artifacts. `"npmRebuild": false` is intentional: both modules ship N-API prebuilds that load
+under Electron's ABI (verified at Electron 45 / ABI 150, plain Node 24 is ABI 137).
+
 The packaged app stores its SQLite database in `%APPDATA%\mihircode\data`, seeds the
 workspace root from the user's Documents folder, and detects installed CLI agents on first
 launch. The icon source is `build/icon.png`; `build/icon.ico` is generated from the same
@@ -133,7 +142,9 @@ Other scripts:
 | `npm run server` | daemon only — handy for `curl` / WebSocket testing |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run build` | typecheck + `vite build` → `dist/` |
-| `npm start` | build, then `electron .` (production mode, loads `dist/index.html`) |
+| `npm run build:server` | esbuild bundle → `dist-server/index.cjs` (native modules external) |
+| `npm start` | build, then `electron .` in production mode — the window loads the built renderer **from the daemon** at `127.0.0.1:8787`, not `file://` |
+| `npm run pack` | build + `electron-builder --dir` → `release/win-unpacked/` (no installer) |
 
 Database: `desktop/data/hfcode.db` (SQLite, WAL). Override with `HFCODE_DATA_DIR`.
 
@@ -166,11 +177,13 @@ same bracketed-paste helper. Telegram shows `⏳ Queued (#n)` with a cancel butt
 
 ### Autocompact
 
-When the context meter crosses `autoCompactThreshold` (default 85%), the runner injects the
-agent's native `/compact` (opencode, free-pi, clixad; PowerShell is excluded) before dispatching
-the next queued prompt, emits `Auto-compacting context (…% used)…` to the desktop toast stream and
-Telegram (when Remote Control is live), and then cools down until usage drops 15 points or three
-turns pass. The inspector exposes the toggle, 75/85/90 threshold chips and **Compact now**.
+When the context meter crosses `autoCompactThreshold` (default **95%**, stored in settings),
+the runner injects the agent's native `/compact` (opencode, free-pi, clixad; PowerShell is
+excluded) before dispatching the next queued prompt, emits
+`Auto-compacting context (…% used)…` to the desktop toast stream and Telegram (when Remote
+Control is live), and then cools down until usage drops 15 points or three turns pass. The
+inspector exposes the toggle and **Compact now**; `/api/sessions/:id/compact` and
+`/api/sessions/:id/queue` drive it.
 
 ### Composer → PTY
 
@@ -178,11 +191,31 @@ The composer stays visible for active sessions. Built-ins (`/clear`, `/diff`, `/
 `/effort`, `/kill`, `/help`) are handled by the daemon; everything else is typed straight into
 the PTY. Single-line text is written, then `Enter` follows 30 ms later; multi-line text is wrapped
 in `ESC[200~ … ESC[201~` (bracketed paste) and submitted 50 ms later, so Ink/Bubble-Tea TUIs never
-see half a prompt. `//cmd` drops one slash and sends the rest to the agent.
-4. **`>_`** slides up a real `xterm.js` terminal attached to the same PTY — type in it whenever
-   the chat view is not enough.
-5. **Right panel** shows the branch, `%` context used, connectors, and the **Remote Control**
-   switch.
+see half a prompt. `//cmd` drops one slash and sends the rest to the agent. The right-hand
+inspector shows the branch, `%` context used, connectors, and the **Remote Control** switch.
+
+### Live Preview
+
+The third stage tab (`Terminal | Files | Preview`) is a browser for whatever the agent is
+building, and it needs no configuration:
+
+- **Discovery** — `src/server/preview.ts` scrapes the session's PTY transcript for
+  `http://localhost:<port>` banners, probes those URLs, and sweeps the usual dev ports (3000,
+  5173, 4173, 4200, 4321, 8000, 8080, …). `GET /api/preview/targets?sessionId=` returns every
+  live server plus the workspace entry point.
+- **Static serving** — `GET /p/<sessionId>/<path>` serves the workspace over the daemon
+  (`index.html`, `public/`, `dist/`, `build/`, `www/`, `site/`, `src/` are checked in that order),
+  so a plain HTML project previews without a build step.
+- **Live reload** — one `WorkspaceWatcher` per workspace root follows writes (ignoring
+  `node_modules`, `.git`, `.cache`, `.next`, `.turbo`, `dist`, `build`), debounces 350 ms, and
+  broadcasts `preview:reload`. HTML served from `/p/` gets a tiny script that reloads on that
+  event; real dev servers reload through their own HMR.
+- **Framing** — Fill / Tablet 834 / Phone 390, an **Auto** reload toggle, reload, open in the
+  browser, and a per-session manual URL (kept in `localStorage`) for anything not auto-detected.
+- The WS subscription (`preview:subscribe`) only exists while the tab is open, so no watcher
+  runs in the background.
+
+CSP already allows it: `index.html` declares `frame-src 'self' http://127.0.0.1:* http://localhost:*`.
 
 ### Terminal protocol
 
@@ -216,10 +249,20 @@ The context meter uses per-agent values instead of a blanket 1M (`src/shared/con
 
 ### Local auth
 
-CORS only answers `localhost:5173`, `127.0.0.1:PORT`, the LAN mobile origin and `file://`;
-WebSocket upgrades with a foreign `Origin` are refused with `403`. `GET /api/settings`,
-`/api/bootstrap` and settings broadcasts mask both the bot token and the remote token
-(`••••••••last4`), so the renderer never holds the secrets.
+- **Origins.** CORS answers `localhost:5173`, `127.0.0.1:PORT`, the LAN mobile origin and
+  `file://` — and deliberately **not** `null`. A sandboxed iframe on any website sends
+  `Origin: null`, and WebSocket upgrades carrying a foreign or `null` origin get `403`.
+- **The packaged app has a real origin.** In production the window loads the built renderer from
+  `http://127.0.0.1:8787` (served by the daemon), so no `file://`/`null` trust is needed for it.
+- **Loopback is the renderer.** `127.0.0.1` requests skip the token check; anything else needs
+  `remoteToken` (query `?token=` or the `x-hfcode-token` header).
+- **Secrets stay in the daemon.** `GET /api/settings`, `PUT /api/settings`, `/api/bootstrap` and
+  the settings broadcast all pass through `maskSettings()` (`••••••••last4`).
+- **File API stays inside the roots.** `fsRoots()`/`authorizeFsPath()` compare real paths
+  (`fs.realpathSync.native` through the nearest existing ancestor), so a symlink or NTFS junction
+  inside a workspace cannot reach outside it.
+- **Settings are cached** in `Store` (`cachedSettings`) and refreshed by `saveSettings()`, so the
+  auth path no longer hits SQLite on every request.
 
 ### Slash commands
 
@@ -304,14 +347,22 @@ src/server/sessionManager.ts
 src/server/agentAdapters.ts AGENTS registry, availability probe, arg builder
 src/server/terminal.ts      ANSI handling, output cleaning, prompt detection
 src/server/gitTracker.ts    branch, numstat, unified diff
-src/server/remoteBridge.ts  grammY bot, codes, QR, live edits, callbacks
+src/server/remoteBridge.ts  grammY bot, codes, QR, live edits, callbacks,
+                            binding rehydration after a daemon restart
+src/server/preview.ts       dev-server discovery, /p static serving, live-reload
+                            script, WorkspaceWatcher (ref-counted per root)
+src/server/skills.ts        local SKILL.md discovery
+src/server/titleGenerator.ts background session titling
+src/server/backendWorker.ts helper tasks run through a CLI (opencode run)
 src/server/mobile.ts        self-contained mobile HTML (no build step)
 src/server/env.ts           dotenv loader (.env wins over OS variables)
 
 src/client/App.tsx          layout shell
 src/client/store.tsx        state, WS client, all actions
-src/client/components/…     TitleBar, Sidebar, EmptyState, ChatStream, Composer,
-                            InspectorPanel, TerminalDrawer, ui primitives, modals
+src/client/components/…     TitleBar, Sidebar, EmptyState, TerminalStage (xterm),
+                            FilesPane, PreviewPane, Composer, InspectorPanel,
+                            ui primitives, modals (search/settings/plugins/
+                            artifacts/diff), context menus
 src/client/index.css        Tailwind v4 @theme tokens + bundled Manrope @font-face
 ```
 
@@ -356,7 +407,9 @@ JetBrains Mono 14px / 1.35 line-height on `#212121`.
 | Symptom | Fix |
 | --- | --- |
 | `EADDRINUSE :8787` | Another daemon is running. `netstat -ano \| findstr :8787` then `taskkill /PID <pid> /F` |
-| Blank window | `npm run build`, or run `npm run dev` (needs Vite on 5173) |
+| Blank window | `npm run build`, or run `npm run dev` (needs Vite on 5173). In production the window needs the daemon on `127.0.0.1:8787` |
+| Preview tab finds nothing | Start the dev server from the agent (its `localhost:PORT` banner is scraped), press the search icon to rescan, or paste a URL with the link icon |
+| Preview page will not load | Sites that set `X-Frame-Options: DENY` or strict `frame-ancestors` must be opened with the external arrow instead |
 | Agent shows **not found** | It is not on `PATH`. `npm run server` logs the probe; try `where opencode` |
 | Agent exits right after a turn | Session is respawned on the next prompt with a short recap of the last messages |
 | `node-pty` / `better-sqlite3` load error | `npm rebuild node-pty better-sqlite3`; check no Electron-ABI build was copied in |
@@ -364,7 +417,7 @@ JetBrains Mono 14px / 1.35 line-height on `#212121`.
 | Telegram ignores you | Check `ALLOWED_USER_ID` is numeric; re-run Settings → Save; look for `[remote] … polling` |
 | Telegram `409 Conflict` | Another process is polling the same bot token (e.g. the old root CLI). Stop it |
 | No mobile page | Use the token link exactly; LAN/tailscale routing must reach port 8787 |
-| Output looks noisy | Full-screen TUIs repaint; the chat view de-duplicates, the `>_` drawer has the truth |
+| Output looks noisy | Full-screen TUIs repaint; the turn summary de-duplicates, and the Terminal tab (xterm) always has the raw truth. `RESTART AGENT` clears it |
 
 ---
 
@@ -375,6 +428,11 @@ JetBrains Mono 14px / 1.35 line-height on `#212121`.
 - `.env` and `data/` are gitignored. Never commit the token.
 - Loopback (`127.0.0.1`) is trusted — that is the desktop renderer. Everything else needs the
   `remoteToken`.
+- `Origin: null` is never trusted, and the production window is loaded from `127.0.0.1:8787`
+  over HTTP rather than `file://`, so a sandboxed iframe on a random website cannot reach the
+  daemon's REST or `/ws` endpoints.
+- Every settings response is masked, and the file API resolves real paths so junctions and
+  symlinks cannot escape a workspace root.
 - Agents run with **your** Windows user privileges.
 - Rotate the token in `@BotFather` → `/mybots` → API Token → Revoke if it leaks.
 
