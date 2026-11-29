@@ -217,8 +217,11 @@ building, and it needs no configuration:
   `node_modules`, `.git`, `.cache`, `.next`, `.turbo`, `dist`, `build`), debounces 350 ms, and
   broadcasts `preview:reload`. HTML served from `/p/` gets a tiny script that reloads on that
   event; real dev servers reload through their own HMR.
-- **Framing** — Fill / Tablet 834 / Phone 390, an **Auto** reload toggle, reload, open in the
-  browser, and a per-session manual URL (kept in `localStorage`) for anything not auto-detected.
+- **Framing** — one 40 px toolbar does everything: target dropdown, rescan, URL entry, a
+  Fill / Tablet (834) / Phone (390) menu, **Auto** reload, reload and open-in-browser. There is
+  no title bar and no footer, so the page runs edge to edge. The viewport menu is portalled and
+  themed with `--bg-overlay`, so it reads correctly in Bento, Matrix, Neo-Brutalism and Liquid
+  Glass. A per-session manual URL is kept in `localStorage` for anything not auto-detected.
 - The WS subscription (`preview:subscribe`) only exists while the tab is open, so no watcher
   runs in the background.
 
