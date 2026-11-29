@@ -155,7 +155,16 @@ function createWindow() {
   if (IS_DEV) {
     mainWindow.loadURL('http://localhost:5173');
   } else {
-    mainWindow.loadFile(path.join(ROOT, 'dist', 'index.html'));
+    // Load the built renderer from the daemon (http://127.0.0.1:<port>) instead
+    // of file://. A file page has an opaque origin (`Origin: null`), which the
+    // daemon no longer trusts; serving over loopback http keeps a real origin
+    // and matches the CSP/A connect-src already declared for the renderer.
+    const retryLoad = (attempt = 0) => {
+      mainWindow.loadURL(`http://127.0.0.1:${PORT}/`).catch(() => {
+        if (attempt < 20) setTimeout(() => retryLoad(attempt + 1), 500);
+      });
+    };
+    retryLoad();
   }
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {

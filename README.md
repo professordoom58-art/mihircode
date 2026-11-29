@@ -36,6 +36,20 @@ Run **opencode**, **free-pi**, **Perch**, **Freebuff**, **Freecode**, **clixad**
 
 ---
 
+## Themes
+
+Four built-in looks, switchable in **Settings → Appearance**.
+
+| Bento | Matrix |
+| --- | --- |
+| [![Bento theme: warm charcoal bento panels with a terminal stage](docs/screenshots/theme-bento.webp)](docs/screenshots/theme-bento.webp) | [![Matrix theme: dark panels over green digit rain](docs/screenshots/theme-matrix.webp)](docs/screenshots/theme-matrix.webp) |
+| **Neo-Brutalism** | **Liquid Glass** |
+| [![Neo-Brutalism theme: cream panels, thick black outlines, hard shadows](docs/screenshots/theme-neo-brutalism.webp)](docs/screenshots/theme-neo-brutalism.webp) | [![Liquid Glass theme: frosted translucent panels over a blurred wallpaper](docs/screenshots/theme-liquid-glass.webp)](docs/screenshots/theme-liquid-glass.webp) |
+
+Click any shot for the full-size image.
+
+---
+
 ## Repository layout
 
 | Path | Purpose |

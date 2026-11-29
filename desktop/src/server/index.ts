@@ -186,8 +186,10 @@ const CORS_ORIGINS = (port: number | string): string[] => [
   // The mobile page is served from the LAN address, so its own origin must be
   // allowed too or /ws upgrades from a phone would be rejected.
   `http://${lanAddress()}:${port}`,
+  // The packaged app loads dist/ from this daemon, so it never needs 'null'.
+  // A sandboxed iframe on any website sends `Origin: null`, and allowing that
+  // would let a random page drive the local agents over /ws.
   'file://',
-  'null',
 ];
 
 /** API-safe settings: auth tokens are masked, never sent to a renderer or phone. */
@@ -349,7 +351,7 @@ app.get(
       return;
     }
 
-    const root = path.resolve(session.workspacePath);
+    const root = realish(path.resolve(session.workspacePath));
     const requested = String((req.params as Record<string, string>)[0] ?? '');
     let relative = requested;
     try {
@@ -358,7 +360,7 @@ app.get(
       /* keep the raw value */
     }
 
-    let absolute = path.resolve(root, relative || 'index.html');
+    let absolute = realish(path.resolve(root, relative || 'index.html'));
     const inside = absolute.toLowerCase().startsWith(root.toLowerCase());
     if (!inside) {
       fail(res, 403, 'path is outside the workspace');
@@ -378,8 +380,7 @@ app.get(
         absolute = path.join(root, entry);
       } else {
         // A build may reference `/assets/...` absolutely; retry inside the root.
-        const stripped = path.join(root, relative.replace(/^[\/]+/, ''));
-        absolute = stripped;
+        absolute = realish(path.join(root, relative.replace(/^[\/]+/, '')));
       }
     }
 
@@ -409,17 +410,38 @@ app.get(
 
 // --- filesystem explorer ---------------------------------------------------
 
+/**
+ * Resolve junctions/symlinks so a link inside a workspace cannot point the file
+ * API at something outside it (e.g. a junction to C:\Users\<name>\.ssh).
+ * Targets that do not exist yet fall back to their nearest existing parent.
+ */
+function realish(target: string): string {
+  try {
+    return fs.realpathSync.native(target);
+  } catch {
+    const parent = path.dirname(target);
+    if (parent === target) return target;
+    try {
+      return path.join(fs.realpathSync.native(parent), path.basename(target));
+    } catch {
+      return target;
+    }
+  }
+}
+
 function fsRoots(): string[] {
   const roots = new Set<string>();
   const settings = store.getSettings();
-  if (settings.rootDir) roots.add(path.resolve(settings.rootDir));
-  for (const workspace of store.listWorkspaces()) roots.add(path.resolve(workspace.path));
+  if (settings.rootDir) roots.add(realish(path.resolve(settings.rootDir)));
+  for (const workspace of store.listWorkspaces()) {
+    roots.add(realish(path.resolve(workspace.path)));
+  }
   return [...roots];
 }
 
 function authorizeFsPath(raw: string): string | null {
   if (!raw.trim()) return null;
-  const absolute = path.resolve(raw.trim());
+  const absolute = realish(path.resolve(raw.trim()));
   const normalized = absolute.toLowerCase();
   for (const root of fsRoots()) {
     const prefix = root.toLowerCase();
@@ -1389,9 +1411,10 @@ app.put(
     }
 
     const settings = store.saveSettings(patch);
-    broadcastAll({ t: 'settings', settings: maskSettings(settings) });
+    const safe = maskSettings(settings);
+    broadcastAll({ t: 'settings', settings: safe });
     void remote?.reload();
-    res.json(settings);
+    res.json(safe);
   }),
 );
 
