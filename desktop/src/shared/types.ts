@@ -162,6 +162,20 @@ export interface RemoteState {
   botUsername?: string;
 }
 
+export interface PreviewTarget {
+  /** Absolute dev-server URL, or a `/p/<sessionId>/...` path served by the daemon. */
+  url: string;
+  source: 'server' | 'static';
+  label: string;
+  live: boolean;
+}
+
+export interface PreviewTargetsResponse {
+  sessionId: string;
+  targets: PreviewTarget[];
+  staticEntry: string | null;
+}
+
 export interface Artifact {
   id: string;
   sessionId: string;
@@ -193,6 +207,7 @@ export type ClientEvent =
   | { t: 'resize'; sessionId: string; cols: number; rows: number }
   | { t: 'pty:resize'; sessionId: string; cols: number; rows: number }
   | { t: 'pty:replay'; sessionId: string }
+  | { t: 'preview:subscribe'; sessionId: string | null }
   | { t: 'interrupt'; sessionId: string }
   | { t: 'ping' };
 
@@ -216,6 +231,7 @@ export type ServerEvent =
       queue: QueuedPrompt[];
       paused: boolean;
     }
+  | { t: 'preview:reload'; sessionId: string; files: string[] }
   | { t: 'toast'; level: 'info' | 'error'; message: string }
   | { t: 'pong' };
 

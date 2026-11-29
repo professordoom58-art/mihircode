@@ -20,6 +20,9 @@ Run **opencode**, **free-pi**, **Perch**, **Freebuff**, **Freecode**, **clixad**
   a prompt queue.
 - **Files explorer and editor** — browse, create, rename, copy, delete, reveal in Explorer,
   and edit text files without leaving the app.
+- **Live Preview** — a docked browser pane next to the chat. It finds the dev server your
+  agent just started (or serves the workspace's `index.html` straight from the daemon),
+  refreshes whenever files change, and can be framed as desktop, tablet or phone.
 - **Local models and custom CLIs** — register your own executable, arguments, model flag,
   and extra model IDs in Settings. Custom CLIs appear beside the built-ins.
 - **Plugins, MCP and skills** — add MCP servers (stdio or HTTP), register plugins, and see

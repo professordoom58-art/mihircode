@@ -6,6 +6,7 @@ import type {
   GitInfo,
   Message,
   PermissionMode,
+  PreviewTargetsResponse,
   RemoteState,
   QueuedPrompt,
   Session,
@@ -13,7 +14,8 @@ import type {
   Workspace,
 } from '../../shared/types';
 
-const BASE = 'http://127.0.0.1:8787';
+export const DAEMON_ORIGIN = 'http://127.0.0.1:8787';
+const BASE = DAEMON_ORIGIN;
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${BASE}${path}`, {
@@ -157,6 +159,11 @@ export const api = {
 
   git: (id: string) => request<GitInfo>(`/api/sessions/${id}/git`),
   diff: (id: string) => request<{ diff: string }>(`/api/sessions/${id}/diff`),
+  previewTargets: (id: string, known: string[] = []) => {
+    const query = new URLSearchParams({ sessionId: id });
+    if (known.length > 0) query.set('known', known.join(','));
+    return request<PreviewTargetsResponse>(`/api/preview/targets?${query.toString()}`);
+  },
   artifacts: (id?: string) =>
     request<Artifact[]>(id ? `/api/sessions/${id}/artifacts` : '/api/artifacts'),
 

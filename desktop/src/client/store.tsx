@@ -58,6 +58,14 @@ interface Nav {
   index: number;
 }
 
+export interface PreviewReload {
+  /** Increments on every workspace write so consumers can react. */
+  tick: number;
+  /** Files that triggered the latest reload. */
+  files: string[];
+  at: number;
+}
+
 export interface AppValue {
   ready: boolean;
   connected: boolean;
@@ -73,6 +81,8 @@ export interface AppValue {
   status: SessionStatus;
   prompt?: string;
   git: GitInfo | null;
+  /** Latest workspace write for the active session (drive preview reloads). */
+  previewReload: PreviewReload;
   /** Prompts waiting behind the active turn. */
   queue: QueuedPrompt[];
   queuePaused: boolean;
@@ -140,6 +150,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<SessionStatus>('idle');
   const [prompt, setPrompt] = useState<string | undefined>(undefined);
   const [git, setGit] = useState<GitInfo | null>(null);
+  const [previewReload, setPreviewReload] = useState<PreviewReload>({ tick: 0, files: [], at: 0 });
   const [queues, setQueues] = useState<Record<string, QueuedPrompt[]>>({});
   const [queuePausedMap, setQueuePausedMap] = useState<Record<string, boolean>>({});
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -364,6 +375,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             setQueues((prev) => ({ ...prev, [data.sessionId]: data.queue }));
             setQueuePausedMap((prev) => ({ ...prev, [data.sessionId]: data.paused }));
             break;
+          case 'preview:reload':
+            if (!isActive) break;
+            setPreviewReload((prev) => ({
+              tick: prev.tick + 1,
+              files: data.files,
+              at: Date.now(),
+            }));
+            break;
           case 'raw':
           case 'pty:replay':
             // Sessions are strictly isolated: a replay or live chunk for a
@@ -400,6 +419,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (!socket || socket.readyState !== WebSocket.OPEN || !sessionId) return;
     socket.send(JSON.stringify({ t: 'pty:replay', sessionId }));
   }, []);
+
+  // Live preview only watches the workspace while a preview is actually open.
+  const previewSubscription = useRef<string | null>(null);
+  useEffect(() => {
+    if (!connected) {
+      previewSubscription.current = null;
+      return;
+    }
+    const socket = wsRef.current;
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+    const wanted = ui.preview ? activeId : null;
+    if (previewSubscription.current === wanted) return;
+    socket.send(JSON.stringify({ t: 'preview:subscribe', sessionId: wanted }));
+    previewSubscription.current = wanted;
+  }, [activeId, connected, ui.preview]);
 
   const sendInput = useCallback((data: string) => {
     const socket = wsRef.current;
@@ -788,6 +822,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       status,
       prompt,
       git,
+      previewReload,
       queue: activeId ? queues[activeId] ?? [] : [],
       queuePaused: Boolean(activeId && queuePausedMap[activeId]),
       ui,
@@ -842,6 +877,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       prompt,
       git,
       queues,
+      previewReload,
       queuePausedMap,
       ui,
       toasts,

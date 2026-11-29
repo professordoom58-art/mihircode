@@ -11,7 +11,7 @@ import SettingsModal from './components/modals/SettingsModal';
 import PluginsModal from './components/modals/PluginsModal';
 import ArtifactsModal from './components/modals/ArtifactsModal';
 import GitDiffModal from './components/modals/GitDiffModal';
-import PreviewModal from './components/modals/PreviewModal';
+import PreviewPane from './components/PreviewPane';
 import MatrixRainBackground from './components/MatrixRainBackground';
 import { cn } from './lib/format';
 
@@ -128,6 +128,8 @@ export default function App() {
             <Composer />
           </main>
 
+          {ui.preview && <PreviewPane />}
+
           {ui.inspector && <InspectorPanel />}
         </div>
 
@@ -135,7 +137,6 @@ export default function App() {
         <PluginsModal />
         <ArtifactsModal />
         <GitDiffModal />
-        <PreviewModal />
       </div>
 
       <Toasts />

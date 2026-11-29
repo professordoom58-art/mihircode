@@ -13,5 +13,8 @@ import { fileURLToPath } from 'node:url';
 
 if (process.env.HFCODE_PACKAGED !== '1') {
   const here = typeof __dirname === 'string' ? __dirname : path.dirname(fileURLToPath(import.meta.url));
-  dotenv.config({ path: path.resolve(here, '..', '..', '.env'), override: true });
+  // HFCODE_TEST_ENV=1 keeps shell variables authoritative so a smoke test can
+  // point the daemon at another port/data dir without editing .env.
+  const override = process.env.HFCODE_TEST_ENV !== '1';
+  dotenv.config({ path: path.resolve(here, '..', '..', '.env'), override });
 }

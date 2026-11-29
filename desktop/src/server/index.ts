@@ -25,6 +25,14 @@ import { getAgent, listAgents, commandAvailable } from './agentAdapters';
 import { listSkills } from './skills';
 import { readDiff, readGitInfo } from './gitTracker';
 import { mobilePage } from './mobile';
+import {
+  contentTypeFor,
+  discoverServers,
+  findStaticEntry,
+  liveReloadScript,
+  WorkspaceWatcher,
+  type PreviewTarget,
+} from './preview';
 import { contextWindowFor } from '../shared/context';
 import type {
   Bootstrap,
@@ -63,6 +71,8 @@ interface Client {
   id: string;
   socket: WebSocket;
   sessionId: string | null;
+  /** Session whose workspace this client wants live-reload events for. */
+  previewSessionId: string | null;
   alive: boolean;
 }
 
@@ -85,6 +95,66 @@ function broadcast(sessionId: string, event: ServerEvent): void {
 
 function broadcastAll(event: ServerEvent): void {
   for (const client of clients) send(client.socket, event);
+}
+
+function broadcastPreview(sessionId: string, event: ServerEvent): void {
+  for (const client of clients) {
+    if (client.previewSessionId === sessionId || client.sessionId === sessionId) {
+      send(client.socket, event);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Live preview watchers (one per workspace root, reference counted)
+// ---------------------------------------------------------------------------
+
+interface WatcherEntry {
+  watcher: WorkspaceWatcher;
+  sessions: Set<string>;
+}
+
+const watcherEntries = new Map<string, WatcherEntry>();
+
+function workspaceRootOf(sessionId: string): string | null {
+  const session = store.getSession(sessionId);
+  return session?.workspacePath ?? null;
+}
+
+function watchWorkspace(sessionId: string): void {
+  const root = workspaceRootOf(sessionId);
+  if (!root) return;
+  let entry = watcherEntries.get(root);
+  if (!entry) {
+    const watcher = new WorkspaceWatcher(root, (files) => {
+      const current = watcherEntries.get(root);
+      if (!current) return;
+      for (const watched of current.sessions) {
+        broadcastPreview(watched, { t: 'preview:reload', sessionId: watched, files });
+      }
+    });
+    watcher.start();
+    entry = { watcher, sessions: new Set() };
+    watcherEntries.set(root, entry);
+  }
+  entry.sessions.add(sessionId);
+}
+
+function unwatchWorkspace(sessionId: string): void {
+  const root = workspaceRootOf(sessionId);
+  if (!root) return;
+  const entry = watcherEntries.get(root);
+  if (!entry) return;
+  entry.sessions.delete(sessionId);
+  if (entry.sessions.size === 0) {
+    entry.watcher.stop();
+    watcherEntries.delete(root);
+  }
+}
+
+function releasePreviewWatchers(sessionId: string | null): void {
+  if (!sessionId) return;
+  unwatchWorkspace(sessionId);
 }
 
 let remote: RemoteBridge | undefined;
@@ -225,6 +295,115 @@ app.get(
       rootDir: settings.rootDir,
     };
     res.json(payload);
+  }),
+);
+
+// --- live preview ----------------------------------------------------------
+
+/**
+ * Everything the Preview pane needs: running dev servers for this session plus
+ * the static workspace entry point, ready to load in an iframe.
+ */
+app.get(
+  '/api/preview/targets',
+  asyncRoute(async (req, res) => {
+    const sessionId = typeof req.query.sessionId === 'string' ? req.query.sessionId : '';
+    const session = sessionId ? store.getSession(sessionId) : undefined;
+    if (!session) {
+      fail(res, 404, 'session not found');
+      return;
+    }
+
+    const known = typeof req.query.known === 'string' && req.query.known.trim()
+      ? req.query.known.split(',').map((value) => value.trim()).filter(Boolean)
+      : [];
+    const transcript = runner.replay(session.id).slice(-24_000);
+    const servers = await discoverServers({ text: transcript, known });
+
+    const targets: PreviewTarget[] = [...servers];
+    const entry = findStaticEntry(session.workspacePath);
+    if (entry) {
+      targets.push({
+        url: `/p/${session.id}/${entry.split(path.sep).join('/')}`,
+        source: 'static',
+        label: `workspace · ${entry}`,
+        live: true,
+      });
+    }
+
+    res.json({ sessionId: session.id, targets, staticEntry: entry });
+  }),
+);
+
+/**
+ * Static workspace serving for `/p/<sessionId>/<relative path>`.
+ * Relative asset URLs resolve under the same prefix, so a plain HTML project
+ * previews without a build step. HTML gets the live-reload hook injected.
+ */
+app.get(
+  '/p/:id/*',
+  asyncRoute(async (req, res) => {
+    const session = store.getSession(req.params.id!);
+    if (!session) {
+      fail(res, 404, 'session not found');
+      return;
+    }
+
+    const root = path.resolve(session.workspacePath);
+    const requested = String((req.params as Record<string, string>)[0] ?? '');
+    let relative = requested;
+    try {
+      relative = decodeURIComponent(requested);
+    } catch {
+      /* keep the raw value */
+    }
+
+    let absolute = path.resolve(root, relative || 'index.html');
+    const inside = absolute.toLowerCase().startsWith(root.toLowerCase());
+    if (!inside) {
+      fail(res, 403, 'path is outside the workspace');
+      return;
+    }
+
+    try {
+      const stat = await fs.promises.stat(absolute);
+      if (stat.isDirectory()) absolute = path.join(absolute, 'index.html');
+    } catch {
+      const entry = findStaticEntry(root);
+      if (!relative || relative === 'index.html') {
+        if (!entry) {
+          fail(res, 404, 'no index.html in this workspace');
+          return;
+        }
+        absolute = path.join(root, entry);
+      } else {
+        // A build may reference `/assets/...` absolutely; retry inside the root.
+        const stripped = path.join(root, relative.replace(/^[\/]+/, ''));
+        absolute = stripped;
+      }
+    }
+
+    try {
+      const stat = await fs.promises.stat(absolute);
+      if (!stat.isFile()) {
+        fail(res, 404, 'not a file');
+        return;
+      }
+      const type = contentTypeFor(absolute);
+      if (type.startsWith('text/html')) {
+        const html = await fs.promises.readFile(absolute, 'utf8');
+        const script = liveReloadScript(session.id, PORT);
+        const injected = html.includes('</body>')
+          ? html.replace('</body>', `${script}</body>`)
+          : `${html}${script}`;
+        res.type('text/html; charset=utf-8').send(injected);
+        return;
+      }
+      res.type(type);
+      res.sendFile(absolute);
+    } catch (error) {
+      fail(res, 404, `Could not read ${relative || 'index.html'}: ${(error as Error).message}`);
+    }
   }),
 );
 
@@ -1396,7 +1575,13 @@ wss.on('connection', (socket, req) => {
     return;
   }
 
-  const client: Client = { id: randomUUID(), socket, sessionId: null, alive: true };
+  const client: Client = {
+    id: randomUUID(),
+    socket,
+    sessionId: null,
+    previewSessionId: null,
+    alive: true,
+  };
   clients.add(client);
   send(socket, { t: 'ready', clientId: client.id });
 
@@ -1451,6 +1636,12 @@ wss.on('connection', (socket, req) => {
           }
           return;
         }
+        case 'preview:subscribe': {
+          if (client.previewSessionId) unwatchWorkspace(client.previewSessionId);
+          client.previewSessionId = event.sessionId;
+          if (event.sessionId) watchWorkspace(event.sessionId);
+          return;
+        }
         case 'input':
         case 'pty:input':
           runner.write(event.sessionId, event.data);
@@ -1479,10 +1670,12 @@ wss.on('connection', (socket, req) => {
   });
 
   socket.on('close', () => {
+    releasePreviewWatchers(client.previewSessionId);
     clients.delete(client);
   });
 
   socket.on('error', () => {
+    releasePreviewWatchers(client.previewSessionId);
     clients.delete(client);
   });
 });
@@ -1527,7 +1720,14 @@ server.listen(PORT, HOST, () => {
   console.log(`  └─ telegram  ${settings.telegramToken ? 'starting…' : 'not configured'}`);
   console.log('');
 
-  void remote?.start();
+  // HFCODE_NO_TELEGRAM=1 keeps a second (test) daemon from polling the same bot,
+  // which Telegram would otherwise treat as a conflict for the live instance.
+  if (process.env.HFCODE_NO_TELEGRAM === '1') {
+    console.log('  └─ telegram  disabled (HFCODE_NO_TELEGRAM=1)');
+    console.log('');
+  } else {
+    void remote?.start();
+  }
 });
 
 let shuttingDown = false;
