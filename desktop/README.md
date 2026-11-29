@@ -102,6 +102,10 @@ the Windows x64 SQLite/PTY native modules, and writes:
 - `release/mihircode-<version>-setup.exe` — NSIS installer
 - `release/win-unpacked/` — portable application folder
 
+The renderer is code-split into `react`, `icons`, `xterm` and `vendor` chunks (plus
+`rolldown-runtime`), so no file trips the 500 kB warning and the terminal engine stays cached
+across app updates.
+
 `scripts/after-pack.cjs` keeps only `better-sqlite3` and `node-pty` in `resources/app`, and its
 prebuild/conpty/locale pruning runs only for `win32` + x64, so mac and linux targets keep their
 own artifacts. `"npmRebuild": false` is intentional: both modules ship N-API prebuilds that load
