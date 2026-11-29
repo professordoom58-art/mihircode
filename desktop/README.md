@@ -198,6 +198,10 @@ in `ESC[200~ … ESC[201~` (bracketed paste) and submitted 50 ms later, so Ink/B
 see half a prompt. `//cmd` drops one slash and sends the rest to the agent. The right-hand
 inspector shows the branch, `%` context used, connectors, and the **Remote Control** switch.
 
+The composer only belongs under the terminal: switch to **Files** or **Preview** and it slides
+down out of the way (height animates to 0, input blurred and unfocusable) so the pane gets the
+full stage height. Switching back to **Terminal** brings it straight back.
+
 ### Live Preview
 
 The third stage tab (`Terminal | Files | Preview`) is a browser for whatever the agent is

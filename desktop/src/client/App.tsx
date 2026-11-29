@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AppIcon } from './components/ui/AppIcon';
 import { useApp } from './store';
 import TitleBar from './components/TitleBar';
@@ -81,6 +81,29 @@ function Toasts() {
 export default function App() {
   const { ready, ui, setUi, activeId } = useApp();
   const [theme, setTheme] = useState(() => document.documentElement.dataset.theme ?? 'bento-ui');
+  // The composer only belongs under the terminal: on Files or Preview it slides
+  // down out of the way so the pane gets the full height.
+  const composerOpen = !activeId || ui.stage === 'terminal';
+  const composerShell = useRef<HTMLDivElement | null>(null);
+  const composerBody = useRef<HTMLDivElement | null>(null);
+  const [composerHeight, setComposerHeight] = useState(0);
+
+  // Track the composer's natural height so the retract can animate to a real
+  // pixel value (a 1fr/0fr grid trick collapses to 0 in an auto-height parent).
+  useEffect(() => {
+    const body = composerBody.current;
+    if (!body) return;
+    const observer = new ResizeObserver(() => setComposerHeight(body.scrollHeight));
+    observer.observe(body);
+    setComposerHeight(body.scrollHeight);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (composerOpen) return;
+    const active = document.activeElement as HTMLElement | null;
+    if (active && composerShell.current?.contains(active)) active.blur();
+  }, [composerOpen]);
 
   useEffect(() => {
     const onTheme = () => {
@@ -124,7 +147,20 @@ export default function App() {
 
           <main className="flex min-w-0 flex-1 flex-col gap-3">
             {activeId ? <TerminalStage /> : <EmptyState />}
-            <Composer />
+            <div
+              ref={composerShell}
+              aria-hidden={!composerOpen}
+              style={{ height: composerOpen ? composerHeight : 0 }}
+              className={cn(
+                'shrink-0 overflow-hidden transition-[height,opacity,margin] duration-200 ease-out',
+                composerOpen ? 'mt-0 opacity-100' : '-mt-3 opacity-0',
+                !composerOpen && 'pointer-events-none invisible',
+              )}
+            >
+              <div ref={composerBody}>
+                <Composer />
+              </div>
+            </div>
           </main>
 
           {ui.inspector && <InspectorPanel />}
