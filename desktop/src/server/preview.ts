@@ -146,13 +146,29 @@ export async function discoverServers(options: {
   known?: string[];
   /** Skip the port sweep when the caller only wants transcript URLs. */
   probePorts?: boolean;
+  /**
+   * Origins that must never be offered as a target — the daemon itself and the
+   * renderer dev server, which would otherwise show mihircode inside mihircode.
+   */
+  exclude?: string[];
 }): Promise<PreviewTarget[]> {
+  const excluded = new Set<string>();
+  for (const value of options.exclude ?? []) {
+    const normalized = normalize(value);
+    if (!normalized) continue;
+    try {
+      excluded.add(new URL(normalized).origin);
+    } catch {
+      /* not a URL: ignore */
+    }
+  }
   const candidates: string[] = [];
   const push = (value: string | null | undefined) => {
     if (!value) return;
     const normalized = normalize(value);
     if (!normalized) return;
     const origin = new URL(normalized).origin;
+    if (excluded.has(origin)) return;
     if (candidates.some((existing) => new URL(existing).origin === origin)) return;
     candidates.push(normalized);
   };

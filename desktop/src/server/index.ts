@@ -319,7 +319,13 @@ app.get(
       ? req.query.known.split(',').map((value) => value.trim()).filter(Boolean)
       : [];
     const transcript = runner.replay(session.id).slice(-24_000);
-    const servers = await discoverServers({ text: transcript, known });
+    // Never offer the daemon itself, nor the Vite dev server that serves this
+    // very renderer when the app runs with HFCODE_DEV=1.
+    const exclude = [`http://127.0.0.1:${PORT}`, `http://localhost:${PORT}`];
+    if (process.env.HFCODE_DEV === '1') {
+      exclude.push('http://localhost:5173', 'http://127.0.0.1:5173');
+    }
+    const servers = await discoverServers({ text: transcript, known, exclude });
 
     const targets: PreviewTarget[] = [...servers];
     const entry = findStaticEntry(session.workspacePath);

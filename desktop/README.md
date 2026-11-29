@@ -202,7 +202,8 @@ building, and it needs no configuration:
 - **Discovery** — `src/server/preview.ts` scrapes the session's PTY transcript for
   `http://localhost:<port>` banners, probes those URLs, and sweeps the usual dev ports (3000,
   5173, 4173, 4200, 4321, 8000, 8080, …). `GET /api/preview/targets?sessionId=` returns every
-  live server plus the workspace entry point.
+  live server plus the workspace entry point. The daemon's own origin is always skipped, and so
+  is the Vite dev server that serves the app itself when it runs with `HFCODE_DEV=1`.
 - **Static serving** — `GET /p/<sessionId>/<path>` serves the workspace over the daemon
   (`index.html`, `public/`, `dist/`, `build/`, `www/`, `site/`, `src/` are checked in that order),
   so a plain HTML project previews without a build step. The route is **token-gated** like

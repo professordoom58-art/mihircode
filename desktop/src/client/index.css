@@ -288,6 +288,20 @@
   border-radius: 999px;
 }
 
+/* The quick-action pills sit directly under the inspector <aside>, which the
+   glass card rule above treats as a widget: drop that frame so Plugins & MCP
+   and Artifacts stay two separate pills with no ring/line around them. */
+[data-theme='liquid-glass'] .inspector-quick-grid {
+  background: transparent !important;
+  background-image: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  padding: 0 !important;
+}
+
 [data-theme='liquid-glass'] textarea {
   border-radius: 20px !important;
 }
